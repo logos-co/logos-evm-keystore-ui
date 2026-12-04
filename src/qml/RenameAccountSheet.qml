@@ -22,8 +22,7 @@ LogosDialog {
 
     readonly property bool bitcoin: !!sheetRoot.entry && sheetRoot.entry.family !== "evm"
 
-    anchors.centerIn: parent
-    width: Math.min(parent.width - 40, 520)
+    preferredWidth: 520
 
     onOpened: {
         nameField.text = sheetRoot.entry ? (sheetRoot.entry.label || "") : ""
@@ -53,7 +52,7 @@ LogosDialog {
         }, function () { sheetRoot.working = false; sheetError.lost() })
     }
 
-    contentItem: ColumnLayout {
+    body: ColumnLayout {
         spacing: Theme.spacing.small
 
         LogosText {
@@ -97,17 +96,21 @@ LogosDialog {
             placeholderText: "That account's password"
         }
         SheetError { id: sheetError; objectName: "renameAccountError" }
-        RowLayout {
+        LogosButtonRow {
             Layout.fillWidth: true
-            LogosButton { objectName: "renameAccountCancel"; text: "Cancel"; onClicked: sheetRoot.close() }
-            Item { Layout.fillWidth: true }
-            LogosButton {
-                objectName: "saveAccountName"
-                text: "Save"
-                enabled: !sheetRoot.working && sheetRoot.entry !== null
-                         && (!sheetRoot.askPassword || nameField.text.trim().length === 0 || password.text.length > 0)
-                onClicked: sheetRoot.save()
-            }
+            stackOnPhone: false
+            leftActions: [
+                LogosButton { objectName: "renameAccountCancel"; text: "Cancel"; onClicked: sheetRoot.close() }
+            ]
+            rightActions: [
+                LogosButton {
+                    objectName: "saveAccountName"
+                    text: "Save"
+                    enabled: !sheetRoot.working && sheetRoot.entry !== null
+                             && (!sheetRoot.askPassword || nameField.text.trim().length === 0 || password.text.length > 0)
+                    onClicked: sheetRoot.save()
+                }
+            ]
         }
     }
 }

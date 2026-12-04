@@ -15,13 +15,12 @@ LogosDialog {
     property string address: ""
     property string exported: ""
 
-    anchors.centerIn: parent
-    width: Math.min(parent.width - 40, 560)
+    preferredWidth: 560
 
     onOpened: { exported = ""; password.text = ""; sheetError.clear() }
     onClosed: { exported = ""; password.text = ""; sheetError.clear() }
 
-    contentItem: ColumnLayout {
+    body: ColumnLayout {
         spacing: Theme.spacing.small
 
         // The whole address, wrapping: a selectable text would clip it instead.
@@ -60,30 +59,34 @@ LogosDialog {
             text: sheetRoot.exported
         }
         SheetError { id: sheetError; objectName: "exportError" }
-        RowLayout {
+        LogosButtonRow {
             Layout.fillWidth: true
-            LogosButton { objectName: "exportClose"; text: "Close"; onClicked: sheetRoot.close() }
-            Item { Layout.fillWidth: true }
-            LogosCopyButton {
-                objectName: "exportedVaultCopy"
-                visible: sheetRoot.exported.length > 0
-                value: sheetRoot.exported
-                Accessible.name: "Copy the vault JSON"
-            }
-            LogosButton {
-                objectName: "exportConfirm"
-                text: "Export vault JSON"
-                enabled: password.text.length > 0
-                onClicked: {
-                    sheetError.clear()
-                    logos.watch(sheetRoot.backend.exportVaultJson(sheetRoot.address, password.text),
-                        function (vault) {
-                            sheetRoot.exported = vault || ""
-                            password.text = ""
-                            if (!vault) sheetError.take(sheetRoot.backend, "Nothing was exported.")
-                        }, function () { sheetError.lost() })
+            stackOnPhone: false
+            leftActions: [
+                LogosButton { objectName: "exportClose"; text: "Close"; onClicked: sheetRoot.close() }
+            ]
+            rightActions: [
+                LogosCopyButton {
+                    objectName: "exportedVaultCopy"
+                    visible: sheetRoot.exported.length > 0
+                    value: sheetRoot.exported
+                    Accessible.name: "Copy the vault JSON"
+                },
+                LogosButton {
+                    objectName: "exportConfirm"
+                    text: "Export vault JSON"
+                    enabled: password.text.length > 0
+                    onClicked: {
+                        sheetError.clear()
+                        logos.watch(sheetRoot.backend.exportVaultJson(sheetRoot.address, password.text),
+                            function (vault) {
+                                sheetRoot.exported = vault || ""
+                                password.text = ""
+                                if (!vault) sheetError.take(sheetRoot.backend, "Nothing was exported.")
+                            }, function () { sheetError.lost() })
+                    }
                 }
-            }
+            ]
         }
     }
 }

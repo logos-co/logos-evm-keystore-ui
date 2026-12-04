@@ -53,13 +53,12 @@ LogosDialog {
         clearSecrets()
     }
 
-    anchors.centerIn: parent
-    width: Math.min(parent.width - 40, 600)
+    preferredWidth: 600
 
     onOpened: { clearSecrets(); notice = ""; working = false }
     onClosed: { clearSecrets(); notice = ""; group = ""; account = ""; walletName = ""; keptId = ""; needsPassphrase = false }
 
-    contentItem: ColumnLayout {
+    body: ColumnLayout {
         spacing: Theme.spacing.small
 
         LogosText {
@@ -113,16 +112,29 @@ LogosDialog {
             text: sheetRoot.notice
         }
 
-        RowLayout {
+        LogosButtonRow {
+
             Layout.fillWidth: true
-            LogosButton { objectName: "addAgainCancel"; text: "Cancel"; onClicked: sheetRoot.close() }
-            Item { Layout.fillWidth: true }
-            LogosButton {
-                objectName: "addAgainConfirm"
-                text: sheetRoot.account !== "" ? "Add to the Signer app" : "Add the phrase"
-                enabled: !sheetRoot.working && sheetRoot.ready()
-                onClicked: sheetRoot.submit()
-            }
+
+            stackOnPhone: false
+
+            leftActions: [
+
+                LogosButton { objectName: "addAgainCancel"; text: "Cancel"; onClicked: sheetRoot.close() }
+
+            ]
+
+            rightActions: [
+
+                LogosButton {
+                    objectName: "addAgainConfirm"
+                    text: sheetRoot.account !== "" ? "Add to the Signer app" : "Add the phrase"
+                    enabled: !sheetRoot.working && sheetRoot.ready()
+                    onClicked: sheetRoot.submit()
+                }
+
+            ]
+
         }
     }
 }

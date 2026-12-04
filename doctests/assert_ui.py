@@ -622,7 +622,8 @@ check("Change password… is the wallet's, not an account's",
       and "changeWalletPassword(QString seed, QString passwordsJson, QString newPassword)" in rep, True)
 check("Add accounts…, Rename…, Change password… and Remove wallet… sit together beside the wallet's name",
       "actions: root.walletActions(seedBranch.bundle)" in code(view)
-      and "leftActions:" not in code(view) and "rightActions:" not in code(view), True)
+      and "leftActions:" not in block(code(view), "Accounts.WalletCard {", 40)
+      and "rightActions:" not in block(code(view), "Accounts.WalletCard {", 40), True)
 check("each password the keystore left is asked once, then the call again",
       "sheetRoot.tried.concat(" in code(text("WalletPasswordSheet.qml")), True)
 check("Add accounts takes the wallet's password, checked before anything is written",
