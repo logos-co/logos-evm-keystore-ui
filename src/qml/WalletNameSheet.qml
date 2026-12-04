@@ -48,8 +48,7 @@ LogosDialog {
     // What clearing the name brings back; empty from an older keystore module.
     property string defaultName: ""
 
-    anchors.centerIn: parent
-    width: Math.min(parent.width - 40, 560)
+    preferredWidth: 560
 
     onOpened: {
         var seedId = sheetRoot.bundle && sheetRoot.bundle.nodes.length ? (sheetRoot.bundle.nodes[0].group || {}).seedId : ""
@@ -65,7 +64,7 @@ LogosDialog {
     }
     onClosed: { password.text = ""; sheetError.clear() }
 
-    contentItem: ColumnLayout {
+    body: ColumnLayout {
         spacing: Theme.spacing.small
 
         LogosText {
@@ -109,6 +108,9 @@ LogosDialog {
             model: sheetRoot.needsPassword ? sheetRoot.proofs : []
             delegate: LogosRadioButton {
                 objectName: "seedWalletProof_" + index
+                Layout.fillWidth: true
+                // Ends where its label does: the rest of its line is no tap on it.
+                Layout.maximumWidth: Math.ceil(implicitWidth)
                 ButtonGroup.group: proofPick
                 checked: index === sheetRoot.proofIndex
                 text: modelData.label
@@ -125,34 +127,47 @@ LogosDialog {
         }
         SheetError { id: sheetError; objectName: "seedWalletNameError" }
 
-        RowLayout {
+        LogosButtonRow {
+
             Layout.fillWidth: true
-            LogosButton { objectName: "seedWalletNameClose"; text: "Close"; onClicked: sheetRoot.close() }
-            Item { Layout.fillWidth: true }
-            LogosButton {
-                objectName: "seedWalletNameConfirm"
-                text: "Rename"
-                enabled: !sheetRoot.working && sheetRoot.bundle !== null && sheetRoot.view !== null && sheetRoot.view.custodian
-                         && (!sheetRoot.needsPassword || password.text.length > 0)
-                onClicked: {
-                    var p = sheetRoot.needsPassword ? sheetRoot.proof : null
-                    var name = nameField.text.trim()
-                    var group = p ? p.group : sheetRoot.bundle.nodes[0].group.id
-                    sheetRoot.working = true
-                    sheetRoot.tried = true
-                    sheetError.clear()
-                    var call = sheetRoot.fileOnly
-                        ? sheetRoot.backend.setWalletName(group, name, p ? p.address : "", p ? password.text : "")
-                        : sheetRoot.backend.setSeedWalletName(group, name, p ? p.address : "", p ? password.text : "")
-                    logos.watch(call, function (good) {
-                        sheetRoot.working = false
-                        password.text = ""
-                        if (good) { sheetRoot.close(); return }
-                        sheetError.take(sheetRoot.backend, "The name was not saved.")
-                        if (name.length > 0) sheetRoot.askProof = true
-                    }, function () { sheetRoot.working = false; sheetError.lost() })
+
+            stackOnPhone: false
+
+            leftActions: [
+
+                LogosButton { objectName: "seedWalletNameClose"; text: "Close"; onClicked: sheetRoot.close() }
+
+            ]
+
+            rightActions: [
+
+                LogosButton {
+                    objectName: "seedWalletNameConfirm"
+                    text: "Rename"
+                    enabled: !sheetRoot.working && sheetRoot.bundle !== null && sheetRoot.view !== null && sheetRoot.view.custodian
+                             && (!sheetRoot.needsPassword || password.text.length > 0)
+                    onClicked: {
+                        var p = sheetRoot.needsPassword ? sheetRoot.proof : null
+                        var name = nameField.text.trim()
+                        var group = p ? p.group : sheetRoot.bundle.nodes[0].group.id
+                        sheetRoot.working = true
+                        sheetRoot.tried = true
+                        sheetError.clear()
+                        var call = sheetRoot.fileOnly
+                            ? sheetRoot.backend.setWalletName(group, name, p ? p.address : "", p ? password.text : "")
+                            : sheetRoot.backend.setSeedWalletName(group, name, p ? p.address : "", p ? password.text : "")
+                        logos.watch(call, function (good) {
+                            sheetRoot.working = false
+                            password.text = ""
+                            if (good) { sheetRoot.close(); return }
+                            sheetError.take(sheetRoot.backend, "The name was not saved.")
+                            if (name.length > 0) sheetRoot.askProof = true
+                        }, function () { sheetRoot.working = false; sheetError.lost() })
+                    }
                 }
-            }
+
+            ]
+
         }
     }
 }

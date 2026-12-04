@@ -25,10 +25,9 @@ LogosDialog {
     onOpened: { external = ""; internal = ""; sheetError.clear() }
     onClosed: { external = ""; internal = ""; sheetError.clear() }
 
-    anchors.centerIn: parent
-    width: Math.min(parent.width - 40, 640)
+    preferredWidth: 640
 
-    contentItem: ColumnLayout {
+    body: ColumnLayout {
         spacing: Theme.spacing.small
 
         LogosText {
@@ -100,10 +99,12 @@ LogosDialog {
         }
 
         SheetError { id: sheetError; objectName: "btcWalletError" }
-        RowLayout {
+        LogosButtonRow {
             Layout.fillWidth: true
-            Item { Layout.fillWidth: true }
-            LogosButton { objectName: "btcWalletClose"; text: "Close"; onClicked: sheetRoot.close() }
+            stackOnPhone: false
+            rightActions: [
+                LogosButton { objectName: "btcWalletClose"; text: "Close"; onClicked: sheetRoot.close() }
+            ]
         }
     }
 }

@@ -1,11 +1,15 @@
 #pragma once
 
+#include <functional>
+
+#include <QElapsedTimer>
 #include <QJsonObject>
 #include <QObject>
 #include <QString>
 
+#include "access_deliveries.h"
 #include "rep_evm_keystore_ui_source.h"
-#include "logos_ui_plugin_context.h"
+#include "logos_module_context.h"
 
 // The keystore UI backend.
 //
@@ -16,7 +20,7 @@
 // Secrets are returned from methods, never published as properties: a property is cached in
 // the shell process and broadcast to every connected replica.
 class EvmKeystoreUiBackend : public EvmKeystoreUiSimpleSource,
-                             public LogosUiPluginContext
+                             public LogosModuleContext
 {
 public:
     void refresh() override;
@@ -25,7 +29,7 @@ public:
     bool approveAccess(QString handle, QString bundleId, QString group, QString password) override;
     bool forgetDeviceWallet(QString signer, QString account) override;
     bool rejectAccess(QString handle) override;
-    void dismissAccess() override;
+    void dismissAccess(QString handle) override;
     bool closeWallet(QString module, QString group) override;
 
     QString generateMnemonic(int words) override;
@@ -71,8 +75,18 @@ public:
     bool deleteBitcoinAccount(QString group, QString password) override;
     QString changeWalletPassword(QString seed, QString passwordsJson, QString newPassword) override;
 
+    /// intents_module's delivery, through the generated glue, which takes it from
+    /// intents_module only. `evm.accounts.manage` is answered on arrival;
+    /// `keystore.accounts.open` once the person decides the manager's request.
+    QString deliver(const QString &dispatch, const QString &intent, const QString &paramsJson,
+                    const QString &requester);
+
+    void askUnlock() override;
+
 protected:
     void onContextReady() override;
+    /// The app is closing: what waits here is answered, and an unlock still open is withdrawn.
+    LogosShutdown aboutToUnload() override;
 
 private:
     /// Append one message to what is on screen. NEVER overwritten: one refresh makes six
@@ -96,5 +110,39 @@ private:
     bool importMnemonicWith(QJsonObject p, QString accountPassword, QString groupPassword, bool derivable,
                             QString groupLabel);
 
+    /// Put the manager's request on screen for the delivery waiting on it, or queue it behind
+    /// the one there.
+    void openDelivered(const QString &dispatch, const QString &handle, const QString &requester);
+    /// Claim `handle` for the sheet and tell the view; answered bad_request when the manager
+    /// won't show it.
+    bool presentAccess(const QString &handle);
+    /// Nothing on screen: the oldest request still waiting comes up.
+    void showNextAccess();
+    /// A request is on screen, or its sheet hasn't closed yet.
+    bool accessShowing() const;
+    /// The manager settled `handle`, here or elsewhere: its asker hears how.
+    void accessSettled(const QString &handle, const QString &state);
+    /// The manager holds `handle` among the requests this custodian decides.
+    bool heldAccess(const QString &handle);
+    /// Answer the delivery waiting on `handle`, once.
+    void answerAccess(const QString &handle, bool ok, const QString &error);
+    /// False when there was nothing to send; `done` runs once intents_module has answered.
+    bool respondIntent(const QString &dispatch, bool ok, const QString &error,
+                       std::function<void()> done = {}, int timeoutMs = 0);
+
+    /// Read the newest unlock ask's result, once intents_module has settled it.
+    void fetchUnlockResult(const QString &handle);
+    /// Withdraw the unlock ask still open, if any; `done` runs once intents_module has answered.
+    bool withdrawUnlock(std::function<void()> done = {});
+    void setUnlockAsk(const QString &state, const QString &error = QString());
+
     QJsonObject m_reads;
+    // keystore.accounts.open deliveries waiting for the person, on the manager's handles.
+    AccessDeliveries m_access;
+    QElapsedTimer m_clock;
+    // The view's sheet is up for a request: the next waits until it closes (dismissAccess).
+    bool m_accessSheetUp = false;
+    int m_unlockAsk = 0;
+    QString m_unlockHandle;
+    QString m_unlockReceipt;
 };

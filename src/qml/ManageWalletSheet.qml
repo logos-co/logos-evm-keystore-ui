@@ -80,8 +80,7 @@ LogosDialog {
     readonly property bool duplicateName:
         (view && group) ? view.walletQualifierOf(group.id).length > 0 : false
 
-    anchors.centerIn: parent
-    width: Math.min(parent.width - 40, 560)
+    preferredWidth: 560
 
     onOpened: {
         sheetError.clear()
@@ -92,7 +91,7 @@ LogosDialog {
     }
     onClosed: { forgetAck.checked = false; credPw.text = ""; sheetRoot.credAddress = ""; sheetError.clear() }
 
-    contentItem: ColumnLayout {
+    body: ColumnLayout {
         spacing: Theme.spacing.small
 
         LogosText {
@@ -290,6 +289,9 @@ LogosDialog {
         LogosCheckbox {
             id: forgetAck
             objectName: "forgetDerivationAck"
+            Layout.fillWidth: true
+            // Ends where its label does: the rest of its line is no tap on it.
+            Layout.maximumWidth: Math.ceil(implicitWidth)
             visible: !sheetRoot.stranded && (sheetRoot.view ? sheetRoot.view.hasKeyOnDisk(sheetRoot.group) : false)
             text: "I understand this cannot be undone"
         }

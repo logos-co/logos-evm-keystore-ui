@@ -2,6 +2,7 @@ import QtQuick 2.15
 import QtQuick.Controls 2.15
 import QtQuick.Layouts 1.15
 import Logos.Controls
+import Logos.Layouts
 import Logos.Icons
 import Logos.Theme
 
@@ -61,11 +62,12 @@ LogosFrame {
     contentItem: ColumnLayout {
         spacing: Theme.spacing.tiny
 
-        RowLayout {
+        // What these accounts share; its badges move under the title where the line is short.
+        LogosItemLayout {
             Layout.fillWidth: true
             spacing: Theme.spacing.small
 
-            LogosIconButton {
+            leading: LogosIconButton {
                 objectName: "nodeDisclosure_" + node.nodeId
                 flat: true
                 size: 24
@@ -77,7 +79,6 @@ LogosFrame {
             }
 
             ColumnLayout {
-                Layout.fillWidth: true
                 spacing: 0
                 LogosText {
                     objectName: "nodeTitle_" + node.nodeId
@@ -100,29 +101,34 @@ LogosFrame {
                 }
             }
 
-            Repeater {
-                model: node.badges
-                delegate: LogosBadge {
-                    objectName: modelData.name
-                    text: modelData.text
-                    color: modelData.color
+            meta: Row {
+                spacing: Theme.spacing.tiny
+                Repeater {
+                    model: node.badges
+                    delegate: LogosBadge {
+                        objectName: modelData.name
+                        text: modelData.text
+                        color: modelData.color
+                    }
                 }
             }
 
-            LogosButton {
-                objectName: "nodeAdd_" + node.nodeId
-                visible: node.addVisible
-                enabled: node.addEnabled
-                text: "Add account"
-                onClicked: node.addRequested()
-            }
-            LogosButton {
-                objectName: "nodeManage_" + node.nodeId
-                visible: node.manageVisible
-                enabled: node.manageEnabled
-                text: "Manage…"
-                onClicked: node.manageWalletRequested()
-            }
+            trailing: [
+                LogosButton {
+                    objectName: "nodeAdd_" + node.nodeId
+                    visible: node.addVisible
+                    enabled: node.addEnabled
+                    text: "Add account"
+                    onClicked: node.addRequested()
+                },
+                LogosButton {
+                    objectName: "nodeManage_" + node.nodeId
+                    visible: node.manageVisible
+                    enabled: node.manageEnabled
+                    text: "Manage…"
+                    onClicked: node.manageWalletRequested()
+                }
+            ]
         }
 
         LogosText {
@@ -148,22 +154,26 @@ LogosFrame {
 
         // No password: this is the key nobody can open, and needing one to delete it is what
         // made it permanent. The custodian gate authorises; the checkbox is the intent.
-        RowLayout {
+        LogosButtonRow {
             Layout.fillWidth: true
             visible: node.deleteKeyVisible
-            spacing: Theme.spacing.small
-            Item { Layout.fillWidth: true }
-            LogosCheckbox {
-                id: forgetAck
-                objectName: "strandedConfirm_" + node.nodeId
-                text: "I want this deleted"
-            }
-            LogosButton {
-                objectName: "strandedForget_" + node.nodeId
-                text: "Delete this derivation key"
-                enabled: node.deleteKeyEnabled && forgetAck.checked
-                onClicked: { forgetAck.checked = false; node.forgetKeyRequested() }
-            }
+            stackOnPhone: false
+            rightActions: [
+                LogosCheckbox {
+                    id: forgetAck
+                    objectName: "strandedConfirm_" + node.nodeId
+                    // Ends where its label does, also where the row stacks and stretches it: a tap
+                    // beside it must not confirm a permanent delete.
+                    Layout.maximumWidth: Math.ceil(implicitWidth)
+                    text: "I want this deleted"
+                },
+                LogosButton {
+                    objectName: "strandedForget_" + node.nodeId
+                    text: "Delete this derivation key"
+                    enabled: node.deleteKeyEnabled && forgetAck.checked
+                    onClicked: { forgetAck.checked = false; node.forgetKeyRequested() }
+                }
+            ]
         }
 
         LogosText {
@@ -219,12 +229,17 @@ LogosFrame {
 
         Repeater {
             model: node.expanded ? node.addresses : []
-            delegate: RowLayout {
+            delegate: LogosItemLayout {
+                id: accountRow
                 Layout.fillWidth: true
                 Layout.leftMargin: Theme.spacing.large + Theme.spacing.xlarge
                 spacing: Theme.spacing.small
 
+                readonly property string address: modelData
                 readonly property var badge: node.view.badgeFor(modelData, node.prefix)
+                // For the buttons and the menu alike.
+                readonly property var actions: node.accountActions
+                function act(id) { node.accountActionRequested(id, accountRow.address) }
 
                 ColumnLayout {
                     Layout.fillWidth: true
@@ -242,6 +257,8 @@ LogosFrame {
                         textFormat: Text.PlainText
                         color: Theme.palette.textSecondary
                         text: "Derivation path: " + (node.view.hdPath((node.view.provFor(modelData) || {}).path) || "Not recorded")
+                        Layout.fillWidth: true
+                        wrapMode: Text.Wrap
                     }
                     RowLayout {
                         LogosText { text: "Address:"; color: Theme.palette.textSecondary }
@@ -258,27 +275,48 @@ LogosFrame {
                         color: node.view.badgeColor(badge.kind)
                     }
                 }
-                Item { Layout.fillWidth: true }
-                LogosButton {
-                    objectName: "rowAction_" + modelData
-                    visible: node.rowActionText.length > 0
-                    text: node.rowActionText
-                    enabled: node.view.custodian
-                    onClicked: node.rowActionRequested(modelData)
-                }
-                Repeater {
-                    id: rowButtons
-                    readonly property string address: modelData
-                    model: node.accountActions
-                    delegate: LogosButton {
-                        required property var modelData
-                        objectName: modelData.id + "_" + rowButtons.address
-                        text: modelData.label
-                        enabled: modelData.enabled !== false
-                        Component.onCompleted: if ("compact" in this) this["compact"] = true
-                        onClicked: node.accountActionRequested(modelData.id, rowButtons.address)
+
+                meta: [
+                    LogosButton {
+                        objectName: "rowAction_" + accountRow.address
+                        visible: node.rowActionText.length > 0
+                        text: node.rowActionText
+                        enabled: node.view.custodian
+                        onClicked: node.rowActionRequested(accountRow.address)
+                    },
+                    // Folded into ⋯ where they don't fit: the menu says the same, in words.
+                    LogosOverflowRow {
+                        id: rowButtons
+                        Layout.fillWidth: true
+                        spacing: Theme.spacing.small
+                        Repeater {
+                            model: accountRow.actions
+                            delegate: LogosButton {
+                                required property var modelData
+                                objectName: modelData.id + "_" + accountRow.address
+                                text: modelData.label
+                                enabled: modelData.enabled !== false
+                                Component.onCompleted: if ("compact" in this) this["compact"] = true
+                                onClicked: accountRow.act(modelData.id)
+                            }
+                        }
+                        menu: LogosMenu {
+                            id: rowMenu
+                            Instantiator {
+                                model: accountRow.actions
+                                delegate: LogosMenuItem {
+                                    required property var modelData
+                                    objectName: modelData.id + "Menu_" + accountRow.address
+                                    text: modelData.label
+                                    enabled: modelData.enabled !== false
+                                    onTriggered: accountRow.act(modelData.id)
+                                }
+                                onObjectAdded: function (index, object) { rowMenu.insertItem(index, object) }
+                                onObjectRemoved: function (index, object) { rowMenu.removeItem(object) }
+                            }
+                        }
                     }
-                }
+                ]
             }
         }
     }

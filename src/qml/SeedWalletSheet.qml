@@ -31,9 +31,8 @@ LogosDialog {
     }
     onOpened: { clearSecrets(); working = false; sheetError.clear(); walletName.text = ""; kind.currentIndex = 0; derivable.checked = false; suggestAccount() }
     onClosed: { clearSecrets(); working = false; sheetError.clear() }
-    anchors.centerIn: parent
-    width: Math.min(parent.width - 40, 620)
-    contentItem: ColumnLayout {
+    preferredWidth: 620
+    body: ColumnLayout {
         spacing: Theme.spacing.small
         LogosText {
             Layout.fillWidth: true
@@ -95,38 +94,45 @@ LogosDialog {
         }
         LogosCheckbox {
             id: derivable; objectName: "seedDerivable"
+            Layout.fillWidth: true
+            // Ends where its label does: the rest of its line is no tap on it.
+            Layout.maximumWidth: Math.ceil(implicitWidth)
             visible: sheetRoot.family === "evm"
             text: "Allow adding Ethereum addresses with this wallet password"
         }
         SheetError { id: sheetError; objectName: "seedAddError" }
-        RowLayout {
-            LogosButton { text: "Cancel"; enabled: !sheetRoot.working; onClicked: sheetRoot.close() }
-            Item { Layout.fillWidth: true }
-            LogosButton {
-                objectName: "seedAddConfirm"
-                text: sheetRoot.working ? "Adding…" : "Add wallet"
-                enabled: !sheetRoot.working && sheetRoot.bundle && walletPw.text.length > 0
-                         && (sheetRoot.keptId ? phrasePw.text.length > 0 : words.text.trim().length > 0)
-                         && account.text.length > 0 && Number(account.text) < 2147483648
-                onClicked: {
-                    var p = { sourceGroup: sheetRoot.bundle.nodes[0].group.id, family: sheetRoot.family,
-                        passphrase: passphrase.text, password: walletPw.text, chain: sheetRoot.chain,
-                        account: Number(account.text), bip44Account: Number(account.text),
-                        storage: derivable.checked ? "extkey" : "plain", groupPassword: walletPw.text,
-                        groupLabel: walletName.text.trim(), label: walletName.text.trim() }
-                    if (sheetRoot.keptId) { p.keptPhrase = sheetRoot.keptId; p.phrasePassword = phrasePw.text }
-                    else p.phrase = words.text
-                    sheetRoot.working = true
-                    sheetError.clear()
-                    var reply = sheetRoot.backend.addSeedWallet(JSON.stringify(p))
-                    p = {}; sheetRoot.clearSecrets()
-                    logos.watch(reply, function(ok) {
-                        sheetRoot.working = false
-                        if (ok) sheetRoot.close()
-                        else sheetError.take(sheetRoot.backend, "The wallet was not added.")
-                    }, function () { sheetRoot.working = false; sheetError.lost() })
+        LogosButtonRow {
+            stackOnPhone: false
+            leftActions: [
+                LogosButton { text: "Cancel"; enabled: !sheetRoot.working; onClicked: sheetRoot.close() }
+            ]
+            rightActions: [
+                LogosButton {
+                    objectName: "seedAddConfirm"
+                    text: sheetRoot.working ? "Adding…" : "Add wallet"
+                    enabled: !sheetRoot.working && sheetRoot.bundle && walletPw.text.length > 0
+                             && (sheetRoot.keptId ? phrasePw.text.length > 0 : words.text.trim().length > 0)
+                             && account.text.length > 0 && Number(account.text) < 2147483648
+                    onClicked: {
+                        var p = { sourceGroup: sheetRoot.bundle.nodes[0].group.id, family: sheetRoot.family,
+                            passphrase: passphrase.text, password: walletPw.text, chain: sheetRoot.chain,
+                            account: Number(account.text), bip44Account: Number(account.text),
+                            storage: derivable.checked ? "extkey" : "plain", groupPassword: walletPw.text,
+                            groupLabel: walletName.text.trim(), label: walletName.text.trim() }
+                        if (sheetRoot.keptId) { p.keptPhrase = sheetRoot.keptId; p.phrasePassword = phrasePw.text }
+                        else p.phrase = words.text
+                        sheetRoot.working = true
+                        sheetError.clear()
+                        var reply = sheetRoot.backend.addSeedWallet(JSON.stringify(p))
+                        p = {}; sheetRoot.clearSecrets()
+                        logos.watch(reply, function(ok) {
+                            sheetRoot.working = false
+                            if (ok) sheetRoot.close()
+                            else sheetError.take(sheetRoot.backend, "The wallet was not added.")
+                        }, function () { sheetRoot.working = false; sheetError.lost() })
+                    }
                 }
-            }
+            ]
         }
     }
 }

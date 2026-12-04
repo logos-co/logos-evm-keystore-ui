@@ -19,10 +19,9 @@ LogosDialog {
     onOpened: { words = ""; pw.text = ""; sheetError.clear() }
     onClosed: { words = ""; pw.text = ""; sheetError.clear() }
 
-    anchors.centerIn: parent
-    width: Math.min(parent.width - 40, 560)
+    preferredWidth: 560
 
-    contentItem: ColumnLayout {
+    body: ColumnLayout {
         spacing: Theme.spacing.small
 
         LogosText {
@@ -76,35 +75,39 @@ LogosDialog {
         }
 
         SheetError { id: sheetError; objectName: "phraseError" }
-        RowLayout {
+        LogosButtonRow {
             Layout.fillWidth: true
-            LogosButton {
-                objectName: "phraseForgetButton"
-                text: "Forget phrase"
-                onClicked: {
-                    sheetError.clear()
-                    logos.watch(sheetRoot.backend.forgetPhrase(sheetRoot.kept.id),
-                                function (good) { if (good) sheetRoot.close(); else sheetError.take(sheetRoot.backend, "The phrase is still kept.") },
-                                function () { sheetError.lost() })
+            stackOnPhone: false
+            leftActions: [
+                LogosButton {
+                    objectName: "phraseForgetButton"
+                    text: "Forget phrase"
+                    onClicked: {
+                        sheetError.clear()
+                        logos.watch(sheetRoot.backend.forgetPhrase(sheetRoot.kept.id),
+                                    function (good) { if (good) sheetRoot.close(); else sheetError.take(sheetRoot.backend, "The phrase is still kept.") },
+                                    function () { sheetError.lost() })
+                    }
                 }
-            }
-            Item { Layout.fillWidth: true }
-            LogosButton { objectName: "phraseCloseButton"; text: "Close"; onClicked: sheetRoot.close() }
-            LogosButton {
-                objectName: "phraseShowButton"
-                visible: sheetRoot.words.length === 0
-                enabled: pw.text.length > 0
-                text: "Show"
-                onClicked: {
-                    sheetError.clear()
-                    logos.watch(sheetRoot.backend.showPhrase(sheetRoot.kept.id, pw.text),
-                                function (w) {
-                                    sheetRoot.words = w || ""
-                                    if (!w) sheetError.take(sheetRoot.backend, "The phrase was not shown.")
-                                }, function () { sheetError.lost() })
-                    pw.text = ""
+            ]
+            rightActions: [
+                LogosButton { objectName: "phraseCloseButton"; text: "Close"; onClicked: sheetRoot.close() },
+                LogosButton {
+                    objectName: "phraseShowButton"
+                    visible: sheetRoot.words.length === 0
+                    enabled: pw.text.length > 0
+                    text: "Show"
+                    onClicked: {
+                        sheetError.clear()
+                        logos.watch(sheetRoot.backend.showPhrase(sheetRoot.kept.id, pw.text),
+                                    function (w) {
+                                        sheetRoot.words = w || ""
+                                        if (!w) sheetError.take(sheetRoot.backend, "The phrase was not shown.")
+                                    }, function () { sheetError.lost() })
+                        pw.text = ""
+                    }
                 }
-            }
+            ]
         }
     }
 }

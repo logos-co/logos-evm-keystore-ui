@@ -4,8 +4,9 @@ The one place accounts are created, imported, exported and deleted.
 
 Every other surface only reads which accounts exist. Wallets request signatures and render an
 account picker; `evm_signer_ui` shows what is being signed and takes the password to authorise it.
-Neither can change the keystore, and that is enforced by the keystore itself — this module is
-its configured **custodian**, and Tier D admits nobody else.
+Neither can change the keystore, and that is enforced by the keystore itself — this module's
+backend, the core module `evm_keystore_ui_backend`, is its configured **custodian**, and Tier D
+admits nobody else, this module's view included.
 
 ## Create and import
 
@@ -321,9 +322,38 @@ every button fail one screen later — and if `keystore.json` could not be read 
 *that* instead, because an unreadable config empties both roles rather than reverting to the
 defaults, and blaming the deployment for a torn file is a different bug to go looking for.
 
+## Intents
+
+The app provides `evm.accounts.manage`, a hand-off where arriving is the request, and
+`keystore.accounts.open`, an app's open request to the signer manager named by its `handle`. It
+asks for `wallets.unlock` when its wallets are locked.
+
+Intents go through its backend, `evm_keystore_ui_backend`, and `intents_module` only. The view
+makes no intent calls, and `doctests/assert_ui.py --grep-only` (CI) fails if `src/qml` uses
+Basecamp's QML intent path (`logos.request(`, `logos.respond(`, `onIntentRequested`).
+
+`deliver()` takes both intents. An open is answered when the person opens the wallet (`ok`); when
+they reject it, or put it off with **Not now** or by closing the sheet (`cancelled`, the refusal
+`intents_module` passes on); when another custodian settles it (`ok` if it opened, else
+`cancelled`); or when this app closes (`cancelled`). A handle the manager doesn't hold is a
+`bad_request`, and so is another ask for a request already asked for, until `intents_module` drops
+the first at its 10-minute backstop. One request is on screen at a time: one delivered meanwhile
+waits until the sheet closes, then comes up on a clean sheet.
+
+**Unlock** asks for `wallets.unlock` from the backend (`askUnlock()`) with this keystore's locked
+wallets, and the keystore is read again once the Signer app has met it. A newer Unlock withdraws
+the ask still open, and so does closing the app; the view gets each step in `unlockAskJson`. So
+this app needs a Signer app that answers `wallets.unlock` through its backend, and reaches only
+apps that ask for its intents from theirs.
+
 ## Testing
 
 ```bash
+nix run .#ui-tests                          # tests/*.mjs, in Basecamp's standalone mode, beside
+                                            # tests/fixtures/intent-probe, which asks for its intents
+                                            # and answers wallets.unlock
+nix build .#checks.aarch64-darwin.intent-provider   # the backend takes deliveries (your system)
+nix build .#checks.aarch64-darwin.access-deliveries # the open requests waiting, as a table
 python3 doctests/assert_ui.py --grep-only   # no app, no socket
 node doctests/tree_table.mjs                # the tree rules, as a table
 python3 doctests/assert_ui.py               # the rest, against an app on port 3768
@@ -331,8 +361,8 @@ python3 doctests/assert_ui.py               # the rest, against an app on port 3
 ```
 
 `doctests/evm-keystore-ui-e2e.test.yaml` runs the keys app in Basecamp's standalone mode beside
-the `keys_probe` fixture and its app, `keys_probe_ui`, which sends each of the fixture's requests
-to the keys app through Basecamp's `keystore.accounts.open` intent. The fixture asks to open any
+the `keys_probe` fixture and its app, `keys_probe_ui`, whose backend sends each of the fixture's
+requests to the keys app through `intents_module`'s `keystore.accounts.open` intent. The fixture asks to open any
 native segwit wallet on regtest before one exists, so the person adds one from the request,
 keeping its phrase, and opens it. The fixture then asks to sign two confirmed signatures with it
 without the password, which the person can only reject, and to open a mock device's wallet, which
