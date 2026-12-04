@@ -8,6 +8,7 @@
   "description": "The one place accounts are created, imported, exported and deleted. Every other surface only reads which accounts exist.",
   "author": "Logos Core Team",
   "main": "evm_keystore_ui_plugin",
+  "backend": "module",
   "icon": "src/icons/keystore.png",
   "view": "qml/KeystoreView.qml",
   "dependencies": [

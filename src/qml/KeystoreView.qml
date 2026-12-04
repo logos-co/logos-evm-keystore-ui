@@ -638,13 +638,17 @@ Item {
             Layout.fillWidth: true
             visible: root.ready && !root.custodian
             wrapMode: Text.WordWrap
+            textFormat: Text.PlainText
             color: Theme.palette.textSecondary
             // The keystore holds the names; `configure` is what changes them. Naming who does
-            // hold the role separates "deployed the wrong way round" from "named nobody".
-            text: "This build is not the keystore's configured custodian, so accounts cannot "
-                  + "be changed here. The keystore names "
-                  + ((root.identity.custodians || []).join(", ") || "no module")
-                  + " as its custodian."
+            // hold the role separates "set up for another app" from "set up for nobody". One that
+            // still names this app's view was set up before the backend took the role.
+            readonly property var custodians: root.identity.custodians || []
+            text: custodians.indexOf("evm_keystore_ui") >= 0
+                  ? "Accounts can't be changed here: the keystore is still set up for an older version "
+                    + "of this app. Set it up again for this version to change accounts here."
+                  : "Accounts can't be changed here: the keystore takes changes only from "
+                    + (custodians.join(", ") || "no app") + ", not from this app."
         }
 
         LogosText {

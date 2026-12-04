@@ -18,10 +18,11 @@ type Shared = std::sync::Arc<std::sync::Mutex<Value>>;
 
 const MARK: &str = "KEYS_PROBE";
 
-/// The keystore: the keys app administers it, and only the manager may have it sign. The
-/// manager: the keys app decides open requests, and a mock device signs beside the keystore.
-const KEYSTORE_ROLES: &str = r#"{"custodians":"evm_keystore_ui","managers":"signer_manager_module"}"#;
-const MANAGER_ROLES: &str = r#"{"approvers":"evm_signer_ui","custodians":"evm_keystore_ui","signers":["keystore_module","mock_device_signer"]}"#;
+/// The keystore: the keys app administers it, through its backend, and only the manager may have
+/// it sign. The manager: the keys app's backend decides open requests, and a mock device signs
+/// beside the keystore. Each app calls as its backend, the core module `<app>_backend`.
+const KEYSTORE_ROLES: &str = r#"{"custodians":"evm_keystore_ui_backend","managers":"signer_manager_module"}"#;
+const MANAGER_ROLES: &str = r#"{"approvers":"evm_signer_ui_backend","custodians":"evm_keystore_ui_backend","signers":["keystore_module","mock_device_signer"]}"#;
 
 pub trait KeysProbeModule: Send + 'static {
     /// What the probe has got so far: `{ ok, state, handle? }`. Ungated: a fixture holding nothing secret.

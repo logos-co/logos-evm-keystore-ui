@@ -5,7 +5,7 @@
 #include <QString>
 
 #include "rep_evm_keystore_ui_source.h"
-#include "logos_ui_plugin_context.h"
+#include "logos_module_context.h"
 
 // The keystore UI backend.
 //
@@ -16,7 +16,7 @@
 // Secrets are returned from methods, never published as properties: a property is cached in
 // the shell process and broadcast to every connected replica.
 class EvmKeystoreUiBackend : public EvmKeystoreUiSimpleSource,
-                             public LogosUiPluginContext
+                             public LogosModuleContext
 {
 public:
     void refresh() override;
