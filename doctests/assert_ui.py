@@ -694,6 +694,13 @@ try:
 except FileNotFoundError:
     print("  SKIP  node not found — run `node doctests/tree_table.mjs` where it is")
 
+print("0u) intents go through the backend and intents_module: the view makes no intent calls")
+qml_path = [f"{f.relative_to(SRC.parent)}:{n}"
+            for f in sorted([*QML.rglob("*.qml"), *QML.rglob("*.js")])
+            for n, line in enumerate(f.read_text().splitlines(), 1)
+            if re.search(r"logos\.(request|respond)\s*\(|onIntentRequested", line)]
+check("no logos.request(, logos.respond( or onIntentRequested in src/qml", qml_path, [])
+
 if "--grep-only" in sys.argv:
     print("\n" + (f"{len(FAIL)} FAILED: {FAIL}" if FAIL else "all passed"))
     sys.exit(1 if FAIL else 0)

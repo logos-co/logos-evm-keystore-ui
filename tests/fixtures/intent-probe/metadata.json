@@ -1,0 +1,32 @@
+{
+  "name": "keystore_intent_probe",
+  "display_name": "Keystore intent probe",
+  "version": "1.0.0",
+  "type": "ui_qml",
+  "interface": "universal",
+  "category": "testing",
+  "description": "Test fixture: an app whose backend asks intents_module for the keystore's intents and shows what came back, asks the signer manager to open a wallet for it, and answers the wallets.unlock the keystore asks for in the Signer app's place (not a real app)",
+  "main": "keystore_intent_probe_plugin",
+  "backend": "module",
+  "view": "qml/Main.qml",
+  "icon": "src/icons/icon.png",
+  "dependencies": [
+    { "name": "signer_manager_module", "version": "~0.2.0" }
+  ],
+  "interface_dependencies": [
+    { "name": "intents", "file": "contracts/intents.lidl", "input": "logos-intents-module" }
+  ],
+  "uses": [
+    { "intent": "evm.accounts.manage" },
+    { "intent": "keystore.accounts.open" }
+  ],
+  "provides": [
+    { "intent": "wallets.unlock" }
+  ],
+  "codegen": { "rep": "src/keystore_intent_probe.rep" },
+  "nix": {
+    "packages": { "build": [], "runtime": [] },
+    "external_libraries": [],
+    "cmake": { "find_packages": [], "extra_sources": [], "extra_include_dirs": [], "extra_link_libraries": [] }
+  }
+}

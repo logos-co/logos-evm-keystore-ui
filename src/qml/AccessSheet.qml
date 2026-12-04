@@ -21,8 +21,6 @@ LogosDialog {
     // holders? }]`, one per wallet; `holders` are every signer's id for it, `[{ id, signer, device }]`.
     property var wallets: []
 
-    signal decided(string handle, bool approved)
-    signal deferred(string handle)
     // The person adds a wallet of the kind asked for; it comes back through pickWallet.
     signal addWallet(string family, string chain)
 
@@ -64,12 +62,26 @@ LogosDialog {
     anchors.centerIn: parent
     width: Math.min(parent.width - 40, 600)
 
-    onClosed: sheetError.clear()
-    onOpened: {
+    // The request on screen. Each starts from a clean sheet, and one that ends elsewhere takes
+    // the sheet down with it.
+    readonly property string shownHandle: shown.handle || ""
+    onShownHandleChanged: {
+        clearInputs()
+        if (shownHandle === "" && opened) close()
+    }
+    function clearInputs() {
         sheetError.clear()
         picked = ""
+        if (walletGroup.checkedButton) walletGroup.checkedButton.checked = false
         pw.text = ""
         pwAgain.text = ""
+    }
+    onOpened: clearInputs()
+    // However it closes (a decision, Not now, Escape, a tap outside, a drag down), the backend
+    // hears: a request still undecided is put off, and the next one waiting comes up.
+    onClosed: {
+        sheetError.clear()
+        sheetRoot.backend.dismissAccess(sheetRoot.shownHandle)
     }
 
     contentItem: ColumnLayout {
@@ -184,8 +196,7 @@ LogosDialog {
                 objectName: "accessRejectButton"
                 text: "Reject"
                 onClicked: {
-                    var h = sheetRoot.shown.handle
-                    logos.watch(sheetRoot.backend.rejectAccess(h), function () { sheetRoot.decided(h, false) })
+                    sheetRoot.backend.rejectAccess(sheetRoot.shownHandle)
                     pw.text = ""
                     sheetRoot.close()
                 }
@@ -194,11 +205,8 @@ LogosDialog {
                 objectName: "accessLaterButton"
                 text: "Not now"
                 onClicked: {
-                    var h = sheetRoot.shown.handle
-                    sheetRoot.backend.dismissAccess()
                     pw.text = ""
                     sheetRoot.close()
-                    sheetRoot.deferred(h)
                 }
             }
             Item { Layout.fillWidth: true }
@@ -210,12 +218,11 @@ LogosDialog {
                          && (!sheetRoot.picks || sheetRoot.picked !== "")
                          && (!sheetRoot.firstOpen || pwAgain.text === pw.text)
                 onClicked: {
-                    var h = sheetRoot.shown.handle
                     sheetError.clear()
-                    logos.watch(sheetRoot.backend.approveAccess(h, sheetRoot.shown.bundle_id,
+                    logos.watch(sheetRoot.backend.approveAccess(sheetRoot.shownHandle, sheetRoot.shown.bundle_id,
                                                            sheetRoot.picks ? sheetRoot.picked : "", pw.text),
                                 function (ok) {
-                                    if (ok) { sheetRoot.decided(h, true); sheetRoot.close() }
+                                    if (ok) sheetRoot.close()
                                     else sheetError.take(sheetRoot.backend, "It was not opened.")
                                 }, function () { sheetError.lost() })
                     pw.text = ""

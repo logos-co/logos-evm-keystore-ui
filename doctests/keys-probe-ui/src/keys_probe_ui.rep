@@ -1,0 +1,9 @@
+// keys_probe_ui's backend: asks intents_module to send the person to the keys app with one of
+// keys_probe's requests, and says how it ended.
+class KeysProbeUi
+{
+    // keystore.accounts.open for the signer manager's `handle`; a newer ask withdraws one still open.
+    SLOT(void askOpen(QString handle))
+    // The newest ask: "", then "asking", "waiting", "ok", or intents_module's error code.
+    PROP(QString answer="" READONLY)
+}

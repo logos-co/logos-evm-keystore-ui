@@ -84,13 +84,15 @@ Item {
         property string deviceAccountsJson: "[]"
         property string deviceWalletsJson: "[]"
         property string bitcoinRosterJson: "[]"
+        property string unlockAskJson: "{}"
+        function askUnlock() { return fake.answer("askUnlock", [], undefined) }
         function refresh() { return fake.answer("refresh", [], undefined) }
         function refreshAccess() { return fake.answer("refreshAccess", [], undefined) }
         function showAccess(handle) { return fake.answer("showAccess", [handle], true) }
         function approveAccess(handle, bundleId, group, password) { return fake.answer("approveAccess", [handle, bundleId, group, password], true) }
         function forgetDeviceWallet(signer, account) { return fake.answer("forgetDeviceWallet", [signer, account], true) }
         function rejectAccess(handle) { return fake.answer("rejectAccess", [handle], true) }
-        function dismissAccess() { return fake.answer("dismissAccess", [], undefined) }
+        function dismissAccess(handle) { return fake.answer("dismissAccess", [handle], undefined) }
         function closeWallet(module, group) { return fake.answer("closeWallet", [module, group], true) }
         function generateMnemonic(words) { return fake.answer("generateMnemonic", [words], "") }
         function previewSource(paramsJson) { return fake.answer("previewSource", [paramsJson], "") }
