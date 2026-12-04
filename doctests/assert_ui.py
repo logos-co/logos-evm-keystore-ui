@@ -279,7 +279,7 @@ for fragment in [
     "only backup is a vault file you export and keep yourself",
     "it does not need the",
     "cannot add accounts, but it opens the whole account file",
-    "not the keystore's configured custodian",
+    "Accounts can't be changed here: the keystore",
     "starts or ends with a space, which counts as part of it",
 ]:
     check(f"still said: {fragment[:44]}…", fragment in ALL, True)
@@ -410,7 +410,7 @@ check("and it says so where the claim would have been",
 check("the notice explains no state the keystore can no longer be in",
       "configError" in view or "keystore.json" in view, False)
 check("and it names the modules that do hold the role, read from the keystore",
-      "root.identity.custodians" in block(view, 'objectName: "notCustodianNotice"', 12), True)
+      "root.identity.custodians" in block(view, 'objectName: "notCustodianNotice"', 14), True)
 
 print("0k) a row states its whole path, so none abbreviates one and none is ragged")
 # The ordinal column and its hover are gone: grouped under its recovery source, each row says
