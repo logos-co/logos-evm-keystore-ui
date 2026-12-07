@@ -111,6 +111,8 @@ struct SignerManagerModule {
     // The open requests from apps this custodian decides, by handle.
     QStringList requests;
     QHash<QString, std::function<void()>> during;
+    // approve_access refuses with this, when set.
+    QString approveError;
     // Every call, as "method" or "method handle".
     QStringList calls;
     std::function<void(const QString &)> accessRequested;
@@ -147,6 +149,9 @@ struct SignerManagerModule {
     }
     QString approve_access(const QString &, logos::CallError * = nullptr, Timeout = Timeout()) {
         calls << QStringLiteral("approve_access");
+        fake::inside(during, QStringLiteral("approve_access"));
+        if (!approveError.isEmpty())
+            return fake::json({ { QStringLiteral("ok"), false }, { QStringLiteral("error"), approveError } });
         return fake::ok();
     }
     bool reject_access(const QString &handle, logos::CallError * = nullptr, Timeout = Timeout()) {

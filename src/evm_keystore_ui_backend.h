@@ -3,7 +3,9 @@
 #include <QElapsedTimer>
 #include <QJsonObject>
 #include <QObject>
+#include <QSet>
 #include <QString>
+#include <QStringList>
 
 #include "access_deliveries.h"
 #include "intent_answer.h"
@@ -116,11 +118,15 @@ private:
     /// Put the manager's request on screen for the delivery waiting on it, or queue it behind
     /// the one there.
     void openDelivered(const QString &dispatch, const QString &handle, const QString &requester);
-    /// Claim `handle` for the sheet and tell the view; answered bad_request when the manager
-    /// won't show it.
+    /// Put `handle` on the sheet its caller has claimed (Sheet::Choosing) and tell the view;
+    /// answered bad_request when the manager won't show it, the claim left to the caller.
     bool presentAccess(const QString &handle);
     /// Nothing on screen: the oldest request still waiting comes up.
     void showNextAccess();
+    /// Requests waiting behind the sheet are checked while any are: one the manager dropped
+    /// unacknowledged is answered then, not when its turn comes.
+    void watchWaitingAccess();
+    void checkWaitingAccess();
     /// Drop the deliveries intents_module has dropped at its backstop.
     void expireAccess();
     /// A request is on screen, or its sheet hasn't closed yet.
@@ -129,6 +135,8 @@ private:
     void accessSettled(const QString &handle, const QString &state);
     /// The manager holds `handle` among the requests this custodian decides.
     bool heldAccess(const QString &handle);
+    /// Every request the manager holds for this custodian.
+    QSet<QString> heldAccessHandles();
     /// Answer the delivery waiting on `handle`, once.
     void answerAccess(const QString &handle, bool ok, const QString &error);
     /// Answer `dispatch` (of `intent`): sent again while intents_module doesn't reply, up to
@@ -162,8 +170,18 @@ private:
     // keystore.accounts.open deliveries waiting for the person, on the manager's handles.
     AccessDeliveries m_access;
     QElapsedTimer m_clock;
-    // The view's sheet is up for a request: the next waits until it closes (dismissAccess).
-    bool m_accessSheetUp = false;
+    // Free; Choosing, while a request is picked and acknowledged (a call that runs the event
+    // loop); Up, until the view's sheet closes (dismissAccess). The next waits unless Free.
+    enum class Sheet { Free, Choosing, Up };
+    Sheet m_sheet = Sheet::Free;
+    bool m_watchingWaiting = false;
+    // Waiting requests the manager didn't hold at the last check: answered if still missing at the
+    // next, by when an access_settled from another custodian has been heard.
+    QSet<QString> m_missingOnce;
+    // Requests whose approve_access is under way, once per call: the unload leaves them to its
+    // outcome, for up to kUnloadCallMs (m_decidingAbandoned after that).
+    QStringList m_deciding;
+    bool m_decidingAbandoned = false;
     int m_unlockAsk = 0;
     // The establishment of intents_module the asks and deliveries are on; 0 before the first.
     quint64 m_intentsGeneration = 0;

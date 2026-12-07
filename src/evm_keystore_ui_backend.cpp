@@ -36,11 +36,20 @@ QString params(const QJsonObject &o)
 const QString kIntentsModule = QStringLiteral("intents_module");
 constexpr int kIntentsCallMs = 10000;
 // Within the time logos_host gives a closing module to finish.
-constexpr int kUnloadCallMs = 2000;
+#ifndef EVM_KEYSTORE_UNLOAD_CALL_MS
+#define EVM_KEYSTORE_UNLOAD_CALL_MS 2000
+#endif
+constexpr int kUnloadCallMs = EVM_KEYSTORE_UNLOAD_CALL_MS;
 // The intent this app asks for (metadata.json `uses`), and the two it provides (`provides`).
 const QString kUnlockIntent = QStringLiteral("wallets.unlock");
 const QString kManageIntent = QStringLiteral("evm.accounts.manage");
 const QString kOpenIntent = QStringLiteral("keystore.accounts.open");
+// The signer manager drops a request nobody has acknowledged after 5 minutes, unannounced
+// (ABANDONED_OFFER_TTL): how often the ones waiting behind the sheet are checked.
+#ifndef EVM_KEYSTORE_WAITING_CHECK_MS
+#define EVM_KEYSTORE_WAITING_CHECK_MS 15000
+#endif
+constexpr int kWaitingCheckMs = EVM_KEYSTORE_WAITING_CHECK_MS;
 
 } // namespace
 
@@ -339,14 +348,20 @@ bool EvmKeystoreUiBackend::approveAccess(QString handle, QString bundleId, QStri
         p[QStringLiteral("group")] = group;
     QString body = params(p);
     password.fill(QChar(0));
+    m_deciding.append(handle);
     const bool good = okManager(modules().signer_manager_module.approve_access(body), QString());
+    m_deciding.removeOne(handle);
     body.fill(QChar(0));
     if (good) {
         setAccessShownJson(QStringLiteral("{}"));
         setStatusText(QStringLiteral("Done for %1").arg(shown.value(QStringLiteral("requester")).toString()));
         answerAccess(handle, true, QString());
+    } else if (m_unloading) {
+        // The app began closing meanwhile and left this one to the call: not opened, put off.
+        answerAccess(handle, false, QStringLiteral("cancelled"));
     }
     refreshAccess();
+    unloadStepDone();
     return good;
 }
 
@@ -373,7 +388,10 @@ void EvmKeystoreUiBackend::dismissAccess(QString handle)
         answerAccess(handle, false, QStringLiteral("cancelled"));
         setAccessShownJson(QStringLiteral("{}"));
     }
-    m_accessSheetUp = false;
+    // One being chosen meanwhile is its chooser's to finish.
+    if (m_sheet == Sheet::Choosing)
+        return;
+    m_sheet = Sheet::Free;
     showNextAccess();
 }
 
@@ -454,10 +472,17 @@ void EvmKeystoreUiBackend::openDelivered(const QString &dispatch, const QString 
     if (accessShowing()) {
         qInfo().noquote() << "evm_keystore_ui: keystore.accounts.open for" << requester
                           << "waits behind the request on screen";
+        watchWaitingAccess();
         return;
     }
-    if (presentAccess(handle))
+    // Claimed before the manager is asked: one delivered during that call waits behind it.
+    m_sheet = Sheet::Choosing;
+    if (presentAccess(handle)) {
         qInfo().noquote() << "evm_keystore_ui: keystore.accounts.open for" << requester << "is on screen";
+        return;
+    }
+    m_sheet = Sheet::Free;
+    showNextAccess();
 }
 
 bool EvmKeystoreUiBackend::presentAccess(const QString &handle)
@@ -467,7 +492,7 @@ bool EvmKeystoreUiBackend::presentAccess(const QString &handle)
         answerAccess(handle, false, QStringLiteral("bad_request"));
         return false;
     }
-    m_accessSheetUp = true;
+    m_sheet = Sheet::Up;
     emit accessRequested(handle);
     return true;
 }
@@ -477,16 +502,67 @@ void EvmKeystoreUiBackend::showNextAccess()
     if (closing("acknowledge_access"))
         return;
     expireAccess();
-    while (!accessShowing() && !m_access.empty()) {
+    if (accessShowing())
+        return;
+    // Claimed while the next is picked: the manager's calls run the event loop, and one
+    // delivered meanwhile waits its turn.
+    m_sheet = Sheet::Choosing;
+    while (!m_access.empty()) {
         const QString next = QString::fromStdString(m_access.handles().front());
         // Settled while it waited, and not heard of yet: put off, as far as this app knows.
         if (!heldAccess(next)) {
             answerAccess(next, false, QStringLiteral("cancelled"));
             continue;
         }
-        if (presentAccess(next))
+        // Answered during that call.
+        if (!m_access.contains(next.toStdString()))
+            continue;
+        if (presentAccess(next)) {
             qInfo().noquote() << "evm_keystore_ui: the next keystore.accounts.open is on screen";
+            watchWaitingAccess();
+            return;
+        }
     }
+    m_sheet = Sheet::Free;
+}
+
+void EvmKeystoreUiBackend::watchWaitingAccess()
+{
+    if (m_watchingWaiting || m_unloading)
+        return;
+    m_watchingWaiting = true;
+    QTimer::singleShot(kWaitingCheckMs, this, [this] {
+        m_watchingWaiting = false;
+        checkWaitingAccess();
+    });
+}
+
+void EvmKeystoreUiBackend::checkWaitingAccess()
+{
+    if (m_unloading)
+        return;
+    expireAccess();
+    const QString shown = parseObject(accessShownJson()).value(QStringLiteral("handle")).toString();
+    QStringList waiting;
+    for (const std::string &h : m_access.handles())
+        if (QString::fromStdString(h) != shown)
+            waiting << QString::fromStdString(h);
+    if (waiting.isEmpty())
+        return;
+    const QSet<QString> held = heldAccessHandles();
+    QSet<QString> missing;
+    for (const QString &h : waiting) {
+        if (held.contains(h))
+            continue;
+        if (!m_missingOnce.contains(h)) {
+            missing.insert(h);
+            continue;
+        }
+        qInfo().noquote() << "evm_keystore_ui: the manager dropped" << h << "while it waited; it is put off";
+        answerAccess(h, false, QStringLiteral("cancelled"));
+    }
+    m_missingOnce = missing;
+    watchWaitingAccess();
 }
 
 void EvmKeystoreUiBackend::expireAccess()
@@ -500,7 +576,7 @@ void EvmKeystoreUiBackend::expireAccess()
 
 bool EvmKeystoreUiBackend::accessShowing() const
 {
-    return m_accessSheetUp || !parseObject(accessShownJson()).value(QStringLiteral("handle")).toString().isEmpty();
+    return m_sheet != Sheet::Free || !parseObject(accessShownJson()).value(QStringLiteral("handle")).toString().isEmpty();
 }
 
 void EvmKeystoreUiBackend::accessSettled(const QString &handle, const QString &state)
@@ -515,16 +591,25 @@ void EvmKeystoreUiBackend::accessSettled(const QString &handle, const QString &s
 
 bool EvmKeystoreUiBackend::heldAccess(const QString &handle)
 {
+    return heldAccessHandles().contains(handle);
+}
+
+QSet<QString> EvmKeystoreUiBackend::heldAccessHandles()
+{
+    QSet<QString> held;
     const QJsonObject q = parseObject(modules().signer_manager_module.access_requests());
     for (const QJsonValue &r : q.value(QStringLiteral("requests")).toArray())
-        if (r.toObject().value(QStringLiteral("handle")).toString() == handle)
-            return true;
-    return false;
+        held.insert(r.toObject().value(QStringLiteral("handle")).toString());
+    return held;
 }
 
 void EvmKeystoreUiBackend::answerAccess(const QString &handle, bool ok, const QString &error)
 {
-    respondIntent(QString::fromStdString(m_access.take(handle.toStdString())), kOpenIntent, ok, error);
+    const QString dispatch = QString::fromStdString(m_access.take(handle.toStdString()));
+    if (m_unloading)
+        respondIntent(dispatch, kOpenIntent, ok, error, 1, kUnloadCallMs);
+    else
+        respondIntent(dispatch, kOpenIntent, ok, error);
 }
 
 bool EvmKeystoreUiBackend::respondIntent(const QString &dispatch, const QString &intent, bool ok,
@@ -706,15 +791,27 @@ LogosShutdown EvmKeystoreUiBackend::aboutToUnload()
     // Nothing new starts. The asks waiting on the person hear the app closed, as with Not now; an
     // unlock still open is withdrawn.
     m_unloading = true;
+    // Except one being opened: that call's outcome is its answer (approveAccess).
     for (const std::string &handle : m_access.handles())
-        respondIntent(QString::fromStdString(m_access.take(handle)), kOpenIntent, false,
-                      QStringLiteral("cancelled"), 1, kUnloadCallMs);
+        if (!m_deciding.contains(QString::fromStdString(handle)))
+            respondIntent(QString::fromStdString(m_access.take(handle)), kOpenIntent, false,
+                          QStringLiteral("cancelled"), 1, kUnloadCallMs);
     withdrawUnlock();
+    // An approve_access still under way then has an outcome nobody knows: failed, and not waited for.
+    if (!m_deciding.isEmpty())
+        QTimer::singleShot(kUnloadCallMs, this, [this] {
+            if (m_deciding.isEmpty() || m_unloadDone)
+                return;
+            m_decidingAbandoned = true;
+            for (const QString &handle : m_deciding)
+                answerAccess(handle, false, QStringLiteral("failed"));
+            unloadStepDone();
+        });
     // Every delivery taken counts until its answer has ended: those just sent, answers sent before
     // and their retries, one deliver() took whose turn hasn't come, and one whose call to the
     // manager is under way. So does an unlock ask intents_module hasn't replied to: withdrawn once
-    // it has, if it was taken.
-    if (m_open == 0 && m_asksOut == 0) {
+    // it has, if it was taken, and an approve_access under way, for up to kUnloadCallMs.
+    if (m_open == 0 && m_asksOut == 0 && m_deciding.isEmpty()) {
         m_unloadDone = true;
         return LogosShutdown::Synchronous;
     }
@@ -733,7 +830,7 @@ void EvmKeystoreUiBackend::deliveryEnded()
 
 void EvmKeystoreUiBackend::unloadStepDone()
 {
-    if (m_unloadWaits && m_open == 0 && m_asksOut == 0) {
+    if (m_unloadWaits && m_open == 0 && m_asksOut == 0 && (m_deciding.isEmpty() || m_decidingAbandoned)) {
         m_unloadWaits = false;
         m_unloadDone = true;
         unloadFinished();

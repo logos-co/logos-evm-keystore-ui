@@ -209,6 +209,178 @@ private slots:
         QCOMPARE(manager().count(QStringLiteral("acknowledge_access a1")), 0);
     }
 
+    // The host unloads while the person's Open waits on approve_access: the unload leaves that
+    // request to the call, which opened it, and waits for its answer. Before, it was answered
+    // cancelled while the wallet opened.
+    void anUnloadDuringAnApproveAnswersWhatTheManagerDid() {
+        manager().requests = { QStringLiteral("a1") };
+        start();
+        deliver(QStringLiteral("d1"), kOpen, openParams(QStringLiteral("a1")));
+        QTRY_VERIFY(shown().contains(QStringLiteral("a1")));
+        LogosShutdown shutdown = LogosShutdown::Synchronous;
+        manager().during.insert(QStringLiteral("approve_access"), [&] {
+            shutdown = unload();
+            QTest::qWait(50);
+            QCOMPARE(respondsTo(QStringLiteral("d1")), 0);
+            QCOMPARE(m_finished, 0);
+        });
+        QVERIFY(m_backend->approveAccess(QStringLiteral("a1"), QStringLiteral("b-a1"), QString(), QStringLiteral("pw")));
+        QCOMPARE(shutdown, LogosShutdown::Asynchronous);
+        QTRY_COMPARE(m_finished, 1);
+        QCOMPARE(respondsTo(QStringLiteral("d1")), 1);
+        QCOMPARE(answerTo(QStringLiteral("d1")), QStringLiteral("ok"));
+    }
+
+    // The same, and the manager refuses: not opened, so put off.
+    void anUnloadDuringARefusedApproveAnswersCancelled() {
+        manager().requests = { QStringLiteral("a1") };
+        manager().approveError = QStringLiteral("wrong password");
+        start();
+        deliver(QStringLiteral("d1"), kOpen, openParams(QStringLiteral("a1")));
+        QTRY_VERIFY(shown().contains(QStringLiteral("a1")));
+        manager().during.insert(QStringLiteral("approve_access"), [&] { unload(); });
+        QVERIFY(!m_backend->approveAccess(QStringLiteral("a1"), QStringLiteral("b-a1"), QString(), QStringLiteral("pw")));
+        QTRY_COMPARE(m_finished, 1);
+        QCOMPARE(respondsTo(QStringLiteral("d1")), 1);
+        QCOMPARE(answerTo(QStringLiteral("d1")), QStringLiteral("cancelled"));
+    }
+
+    // An approve with no delivery waiting on it (opened from the list) holds the unload until
+    // its call returns. Before, the unload was done at once.
+    void anUnloadWaitsForAnApproveWithoutADelivery() {
+        manager().requests = { QStringLiteral("a1") };
+        start();
+        QVERIFY(m_backend->showAccess(QStringLiteral("a1")));
+        LogosShutdown shutdown = LogosShutdown::Synchronous;
+        manager().during.insert(QStringLiteral("approve_access"), [&] { shutdown = unload(); });
+        QVERIFY(m_backend->approveAccess(QStringLiteral("a1"), QStringLiteral("b-a1"), QString(), QStringLiteral("pw")));
+        QCOMPARE(shutdown, LogosShutdown::Asynchronous);
+        QCOMPARE(m_finished, 1);
+    }
+
+    // A second open delivered while the first's acknowledge_access runs the event loop waits
+    // behind it. Before, it was put on screen, then replaced by the first.
+    void anOpenDuringTheFirstsAcknowledgeWaits() {
+        manager().requests = { QStringLiteral("a1"), QStringLiteral("a2") };
+        start();
+        manager().during.insert(QStringLiteral("acknowledge_access"), [&] {
+            deliver(QStringLiteral("d2"), kOpen, openParams(QStringLiteral("a2")));
+            QTest::qWait(50);
+        });
+        deliver(QStringLiteral("d1"), kOpen, openParams(QStringLiteral("a1")));
+        QTRY_VERIFY(shown().contains(QStringLiteral("a1")));
+        QTest::qWait(50);
+        QCOMPARE(manager().count(QStringLiteral("acknowledge_access a2")), 0);
+        QVERIFY(shown().contains(QStringLiteral("a1")));
+        QCOMPARE(respondsTo(QStringLiteral("d2")), 0);
+        // Its turn comes when the sheet closes.
+        m_backend->dismissAccess(QStringLiteral("a1"));
+        QTRY_VERIFY(shown().contains(QStringLiteral("a2")));
+        QCOMPARE(answerTo(QStringLiteral("d1")), QStringLiteral("cancelled"));
+        QCOMPARE(respondsTo(QStringLiteral("d2")), 0);
+    }
+
+    // The same while the next is being picked: one delivered during that call to the manager
+    // waits behind it, and the order holds.
+    void anOpenWhileTheNextIsPickedWaitsItsTurn() {
+        manager().requests = { QStringLiteral("a1"), QStringLiteral("a2"), QStringLiteral("a3") };
+        start();
+        deliver(QStringLiteral("d1"), kOpen, openParams(QStringLiteral("a1")));
+        QTRY_VERIFY(shown().contains(QStringLiteral("a1")));
+        deliver(QStringLiteral("d2"), kOpen, openParams(QStringLiteral("a2")));
+        QTest::qWait(20);
+        manager().during.insert(QStringLiteral("access_requests"), [&] {
+            deliver(QStringLiteral("d3"), kOpen, openParams(QStringLiteral("a3")));
+            QTest::qWait(20);
+        });
+        m_backend->dismissAccess(QStringLiteral("a1"));
+        QTRY_VERIFY(shown().contains(QStringLiteral("a2")));
+        QTest::qWait(50);
+        QVERIFY(shown().contains(QStringLiteral("a2")));
+        QCOMPARE(manager().count(QStringLiteral("acknowledge_access a3")), 0);
+        QCOMPARE(respondsTo(QStringLiteral("d3")), 0);
+    }
+
+    // A request waiting behind the sheet that the manager drops unacknowledged (its 5-minute
+    // ABANDONED_OFFER_TTL) is answered then, not when its turn comes; one it still holds waits on.
+    void aWaitingRequestTheManagerDropsIsAnsweredThen() {
+        manager().requests = { QStringLiteral("a1"), QStringLiteral("a2"), QStringLiteral("a3") };
+        start();
+        deliver(QStringLiteral("d1"), kOpen, openParams(QStringLiteral("a1")));
+        QTRY_VERIFY(shown().contains(QStringLiteral("a1")));
+        deliver(QStringLiteral("d2"), kOpen, openParams(QStringLiteral("a2")));
+        deliver(QStringLiteral("d3"), kOpen, openParams(QStringLiteral("a3")));
+        QTest::qWait(200);
+        QCOMPARE(intents().responds.size(), 0);
+        manager().requests.removeAll(QStringLiteral("a2"));
+        QTRY_COMPARE(respondsTo(QStringLiteral("d2")), 1);
+        QCOMPARE(answerTo(QStringLiteral("d2")), QStringLiteral("cancelled"));
+        QTest::qWait(200);
+        QCOMPARE(respondsTo(QStringLiteral("d3")), 0);
+        QVERIFY(shown().contains(QStringLiteral("a1")));
+        QCOMPARE(manager().count(QStringLiteral("acknowledge_access a2")), 0);
+    }
+
+    // A second Open of the same request during the first's call (the view's watch gave up on
+    // it), refused by the manager, leaves the first protected: an unload then still leaves the
+    // request to the first call's outcome.
+    void aNestedApproveLeavesTheFirstProtected() {
+        manager().requests = { QStringLiteral("a1") };
+        start();
+        deliver(QStringLiteral("d1"), kOpen, openParams(QStringLiteral("a1")));
+        QTRY_VERIFY(shown().contains(QStringLiteral("a1")));
+        manager().during.insert(QStringLiteral("approve_access"), [&] {
+            manager().approveError = QStringLiteral("busy");
+            QVERIFY(!m_backend->approveAccess(QStringLiteral("a1"), QStringLiteral("b-a1"), QString(),
+                                              QStringLiteral("pw")));
+            manager().approveError.clear();
+            QCOMPARE(unload(), LogosShutdown::Asynchronous);
+            QCOMPARE(respondsTo(QStringLiteral("d1")), 0);
+        });
+        QVERIFY(m_backend->approveAccess(QStringLiteral("a1"), QStringLiteral("b-a1"), QString(), QStringLiteral("pw")));
+        QTRY_COMPARE(m_finished, 1);
+        QCOMPARE(respondsTo(QStringLiteral("d1")), 1);
+        QCOMPARE(answerTo(QStringLiteral("d1")), QStringLiteral("ok"));
+    }
+
+    // An approve_access that hasn't returned within the unload's call time is answered failed (its
+    // outcome unknown), and the unload finishes without it; its late outcome isn't sent again.
+    void aSlowApproveAtUnloadIsAnsweredFailed() {
+        manager().requests = { QStringLiteral("a1") };
+        start();
+        deliver(QStringLiteral("d1"), kOpen, openParams(QStringLiteral("a1")));
+        QTRY_VERIFY(shown().contains(QStringLiteral("a1")));
+        manager().during.insert(QStringLiteral("approve_access"), [&] {
+            QCOMPARE(unload(), LogosShutdown::Asynchronous);
+            QTRY_COMPARE(m_finished, 1);
+            QCOMPARE(answerTo(QStringLiteral("d1")), QStringLiteral("failed"));
+        });
+        QVERIFY(m_backend->approveAccess(QStringLiteral("a1"), QStringLiteral("b-a1"), QString(), QStringLiteral("pw")));
+        QTest::qWait(100);
+        QCOMPARE(respondsTo(QStringLiteral("d1")), 1);
+        QCOMPARE(m_finished, 1);
+    }
+
+    // A waiting request another custodian approved is gone from the manager's list before its
+    // access_settled is heard: a check then doesn't answer it cancelled, the event answers ok.
+    void aWaitingRequestApprovedElsewhereIsAnsweredOk() {
+        manager().requests = { QStringLiteral("a1"), QStringLiteral("a2") };
+        start();
+        deliver(QStringLiteral("d1"), kOpen, openParams(QStringLiteral("a1")));
+        QTRY_VERIFY(shown().contains(QStringLiteral("a1")));
+        deliver(QStringLiteral("d2"), kOpen, openParams(QStringLiteral("a2")));
+        QTest::qWait(20);
+        // Settled between the manager's answer to a check and the event being heard.
+        manager().requests.removeAll(QStringLiteral("a2"));
+        manager().during.insert(QStringLiteral("access_requests"), [&] {
+            manager().accessSettled(QStringLiteral("a2"), QStringLiteral("approved"));
+        });
+        QTRY_COMPARE(respondsTo(QStringLiteral("d2")), 1);
+        QCOMPARE(answerTo(QStringLiteral("d2")), QStringLiteral("ok"));
+        QTest::qWait(200);
+        QCOMPARE(respondsTo(QStringLiteral("d2")), 1);
+    }
+
     // P2b: once unloading, an event from the keystore or the manager reads nothing.
     void eventsAfterTheUnloadStartNothing() {
         start();

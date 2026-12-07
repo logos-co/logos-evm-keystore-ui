@@ -338,7 +338,9 @@ they reject it, or put it off with **Not now** or by closing the sheet (`cancell
 `cancelled`); or when this app closes (`cancelled`). A handle the manager doesn't hold is a
 `bad_request`, and so is another ask for a request already asked for, until `intents_module` drops
 the first at its 10-minute backstop. One request is on screen at a time: one delivered meanwhile
-waits until the sheet closes, then comes up on a clean sheet. The sheet comes up from the request
+waits until the sheet closes, then comes up on a clean sheet. The manager drops a request nobody has
+acknowledged after 5 minutes without saying so; one missing from the manager on two checks 15 seconds
+apart while it waits is answered `cancelled` (one approved elsewhere is answered `ok` first). The sheet comes up from the request
 the backend has on screen, so a view that connects after the backend said so still shows it. From
 **Open**'s click until its call answers, the sheet takes no **Reject**, **Not now** or close: the
 backend decides then. An open's answer goes again while `intents_module` doesn't reply to it, up to
@@ -348,8 +350,9 @@ backstop) is logged and not sent again. `intents_module` doesn't tell this app w
 withdraws: the sheet stays up, and deciding it still settles the manager's request.
 
 When the app closes, an open that comes meanwhile, or one still being looked into when it began
-closing, is answered `cancelled` too, and a hand-off not answered yet `failed`. The unload waits
-until every delivery taken has its answer's reply, answers sent before and their retries included,
+closing, is answered `cancelled` too, and a hand-off not answered yet `failed`. One whose **Open**
+is under way is answered with what the manager did: `ok` if it opened, else `cancelled`; `failed`
+if the call hasn't returned within 2 seconds. The unload waits for that call that long, and until every delivery taken has its answer's reply, answers sent before and their retries included,
 and until an Unlock `intents_module` hasn't answered has its reply, withdrawn if it was taken; every
 call has its timeout. From then on nothing new starts: no read of the keystore or the manager, no
 request shown or decided, no Unlock asked. Once the unload is done (the last reply came, or there
