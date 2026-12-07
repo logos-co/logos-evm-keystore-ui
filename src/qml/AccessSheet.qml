@@ -59,8 +59,7 @@ LogosDialog {
             }
     }
 
-    anchors.centerIn: parent
-    width: Math.min(parent.width - 40, 600)
+    preferredWidth: 600
 
     // The request on screen. Each starts from a clean sheet, and one that ends elsewhere takes
     // the sheet down with it.
@@ -88,7 +87,7 @@ LogosDialog {
         sheetRoot.backend.dismissAccess(sheetRoot.shownHandle)
     }
 
-    contentItem: ColumnLayout {
+    body: ColumnLayout {
         spacing: Theme.spacing.small
 
         Repeater {
@@ -105,6 +104,8 @@ LogosDialog {
         // ── open: which wallet, and what that hands over ───────────────────────────
         LogosText {
             visible: sheetRoot.picks
+            Layout.fillWidth: true
+            wrapMode: Text.WordWrap
             text: sheetRoot.choices.length > 0 ? "Pick the wallet to open, or add one:"
                   : "No wallet here matches. Add one, and it is picked here."
             color: Theme.palette.textSecondary
@@ -115,6 +116,9 @@ LogosDialog {
             model: sheetRoot.choices
             delegate: LogosRadioButton {
                 objectName: "accessWallet_" + index
+                Layout.fillWidth: true
+                // Ends where its label does: the rest of its line is no tap on it.
+                Layout.maximumWidth: Math.ceil(implicitWidth)
                 ButtonGroup.group: walletGroup
                 text: modelData.name
                 onCheckedChanged: if (checked) sheetRoot.picked = modelData.id
@@ -194,49 +198,53 @@ LogosDialog {
             text: sheetRoot.firstOpen && pwAgain.text.length > 0 && pwAgain.text !== pw.text ? "The two passwords don't match." : ""
         }
         SheetError { id: sheetError; objectName: "accessError" }
-        RowLayout {
+        LogosButtonRow {
             Layout.fillWidth: true
-            LogosButton {
-                objectName: "accessRejectButton"
-                enabled: !sheetRoot.deciding
-                text: "Reject"
-                onClicked: {
-                    sheetRoot.backend.rejectAccess(sheetRoot.shownHandle)
-                    pw.text = ""
-                    sheetRoot.close()
+            stackOnPhone: false
+            leftActions: [
+                LogosButton {
+                    objectName: "accessRejectButton"
+                    enabled: !sheetRoot.deciding
+                    text: "Reject"
+                    onClicked: {
+                        sheetRoot.backend.rejectAccess(sheetRoot.shownHandle)
+                        pw.text = ""
+                        sheetRoot.close()
+                    }
+                },
+                LogosButton {
+                    objectName: "accessLaterButton"
+                    enabled: !sheetRoot.deciding
+                    text: "Not now"
+                    onClicked: {
+                        pw.text = ""
+                        sheetRoot.close()
+                    }
                 }
-            }
-            LogosButton {
-                objectName: "accessLaterButton"
-                enabled: !sheetRoot.deciding
-                text: "Not now"
-                onClicked: {
-                    pw.text = ""
-                    sheetRoot.close()
+            ]
+            rightActions: [
+                LogosButton {
+                    objectName: "accessApproveButton"
+                    visible: sheetRoot.isOpen
+                    text: "Open"
+                    enabled: !sheetRoot.deciding && sheetRoot.isOpen && pw.text.length > 0
+                             && (!sheetRoot.picks || sheetRoot.picked !== "")
+                             && (!sheetRoot.firstOpen || pwAgain.text === pw.text)
+                    onClicked: {
+                        sheetError.clear()
+                        sheetRoot.deciding = true
+                        logos.watch(sheetRoot.backend.approveAccess(sheetRoot.shownHandle, sheetRoot.shown.bundle_id,
+                                                               sheetRoot.picks ? sheetRoot.picked : "", pw.text),
+                                    function (ok) {
+                                        sheetRoot.deciding = false
+                                        if (ok) sheetRoot.close()
+                                        else sheetError.take(sheetRoot.backend, "It was not opened.")
+                                    }, function () { sheetRoot.deciding = false; sheetError.lost() })
+                        pw.text = ""
+                        pwAgain.text = ""
+                    }
                 }
-            }
-            Item { Layout.fillWidth: true }
-            LogosButton {
-                objectName: "accessApproveButton"
-                visible: sheetRoot.isOpen
-                text: "Open"
-                enabled: !sheetRoot.deciding && sheetRoot.isOpen && pw.text.length > 0
-                         && (!sheetRoot.picks || sheetRoot.picked !== "")
-                         && (!sheetRoot.firstOpen || pwAgain.text === pw.text)
-                onClicked: {
-                    sheetError.clear()
-                    sheetRoot.deciding = true
-                    logos.watch(sheetRoot.backend.approveAccess(sheetRoot.shownHandle, sheetRoot.shown.bundle_id,
-                                                           sheetRoot.picks ? sheetRoot.picked : "", pw.text),
-                                function (ok) {
-                                    sheetRoot.deciding = false
-                                    if (ok) sheetRoot.close()
-                                    else sheetError.take(sheetRoot.backend, "It was not opened.")
-                                }, function () { sheetRoot.deciding = false; sheetError.lost() })
-                    pw.text = ""
-                    pwAgain.text = ""
-                }
-            }
+            ]
         }
     }
 }

@@ -2,6 +2,7 @@ import QtQuick 2.15
 import QtQuick.Controls 2.15
 import QtQuick.Layouts 1.15
 import Logos.Controls
+import Logos.Layouts
 import Logos.Theme
 import "accountkit" as Accounts
 import "errors.js" as Errors
@@ -10,8 +11,7 @@ LogosDialog {
     id: sheetRoot
     objectName: "accountFlowSheet"
     title: mode === "request" ? "Add Bitcoin accounts" : mode === "create" ? "Create keystore files" : mode === "extend" ? "Add accounts" : "Import"
-    anchors.centerIn: parent
-    width: Math.min(parent.width - 40, 720)
+    preferredWidth: 720
     height: Math.min(parent.height - 40, 760)
     closePolicy: working ? Popup.NoAutoClose : Popup.CloseOnEscape
     property var backend: null
@@ -223,6 +223,7 @@ LogosDialog {
                         }
                         LogosText {
                             Layout.alignment: Qt.AlignHCenter
+                            Layout.fillWidth: true
                             Layout.maximumWidth: 420
                             horizontalAlignment: Text.AlignHCenter
                             wrapMode: Text.WordWrap
@@ -312,31 +313,40 @@ LogosDialog {
                         LogosText { Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.WordWrap; color: Theme.palette.textSecondary; text: "Enter these words from your recovery phrase to confirm you wrote it down." }
                         RowLayout {
                             Layout.alignment: Qt.AlignHCenter
+                            Layout.fillWidth: true
+                            Layout.maximumWidth: implicitWidth
                             spacing: Theme.spacing.small
                             LogosText { Layout.preferredWidth: 32; horizontalAlignment: Text.AlignRight; text: "#" + ((sheetRoot.confirmPos[0] || 0) + 1); color: Theme.palette.textSecondary }
                             ColumnLayout {
+                                Layout.fillWidth: true
                                 spacing: 2
-                                LogosTextField { id: cw0; objectName: "flowConfirmWord0"; Layout.preferredWidth: 220; placeholderText: "type word" }
+                                LogosTextField { id: cw0; objectName: "flowConfirmWord0"; Layout.fillWidth: true; Layout.preferredWidth: 220; placeholderText: "type word" }
                                 LogosText { visible: cw0.text.trim().length > 0 && !cw0.textInput.activeFocus && !sheetRoot.wordOk(cw0, 0); text: "That is not word #" + ((sheetRoot.confirmPos[0] || 0) + 1); color: Theme.palette.error; font.pixelSize: Theme.typography.secondaryText }
                             }
                         }
                         RowLayout {
                             Layout.alignment: Qt.AlignHCenter
+                            Layout.fillWidth: true
+                            Layout.maximumWidth: implicitWidth
                             spacing: Theme.spacing.small
                             LogosText { Layout.preferredWidth: 32; horizontalAlignment: Text.AlignRight; text: "#" + ((sheetRoot.confirmPos[1] || 0) + 1); color: Theme.palette.textSecondary }
                             ColumnLayout {
+                                Layout.fillWidth: true
                                 spacing: 2
-                                LogosTextField { id: cw1; objectName: "flowConfirmWord1"; Layout.preferredWidth: 220; placeholderText: "type word" }
+                                LogosTextField { id: cw1; objectName: "flowConfirmWord1"; Layout.fillWidth: true; Layout.preferredWidth: 220; placeholderText: "type word" }
                                 LogosText { visible: cw1.text.trim().length > 0 && !cw1.textInput.activeFocus && !sheetRoot.wordOk(cw1, 1); text: "That is not word #" + ((sheetRoot.confirmPos[1] || 0) + 1); color: Theme.palette.error; font.pixelSize: Theme.typography.secondaryText }
                             }
                         }
                         RowLayout {
                             Layout.alignment: Qt.AlignHCenter
+                            Layout.fillWidth: true
+                            Layout.maximumWidth: implicitWidth
                             spacing: Theme.spacing.small
                             LogosText { Layout.preferredWidth: 32; horizontalAlignment: Text.AlignRight; text: "#" + ((sheetRoot.confirmPos[2] || 0) + 1); color: Theme.palette.textSecondary }
                             ColumnLayout {
+                                Layout.fillWidth: true
                                 spacing: 2
-                                LogosTextField { id: cw2; objectName: "flowConfirmWord2"; Layout.preferredWidth: 220; placeholderText: "type word" }
+                                LogosTextField { id: cw2; objectName: "flowConfirmWord2"; Layout.fillWidth: true; Layout.preferredWidth: 220; placeholderText: "type word" }
                                 LogosText { visible: cw2.text.trim().length > 0 && !cw2.textInput.activeFocus && !sheetRoot.wordOk(cw2, 2); text: "That is not word #" + ((sheetRoot.confirmPos[2] || 0) + 1); color: Theme.palette.error; font.pixelSize: Theme.typography.secondaryText }
                             }
                         }
@@ -351,8 +361,11 @@ LogosDialog {
                     }
                     RowLayout {
                         visible: sheetRoot.mode !== "create"
-                        LogosCheckbox { id: hasPassphrase; objectName: "flowHasPassphrase"; text: "This recovery phrase has a BIP39 passphrase" }
+                        Layout.fillWidth: true
+                        LogosCheckbox { id: hasPassphrase; objectName: "flowHasPassphrase"; Layout.fillWidth: true; Layout.maximumWidth: Math.ceil(implicitWidth); text: "This recovery phrase has a BIP39 passphrase" }
                         LogosInfoButton { objectName: "bip39PassphraseInfo"; title: "BIP39 passphrase"; Accessible.name: "Help: BIP39 passphrase"; text: "Use this only if the wallet was originally created with an additional BIP39 passphrase. Every different passphrase, including a typo, produces different accounts. It is separate from the password that encrypts your account files and must be backed up separately." }
+                        // The row is as wide as the sheet; what the two don't take stays at its end.
+                        Item { Layout.fillWidth: true }
                     }
                     LogosTextField {
                         id: passphrase; objectName: "flowPassphrase"; Layout.fillWidth: true
@@ -377,29 +390,42 @@ LogosDialog {
                     // The choice itself, kept as a value with ComboBox's `currentIndex` / `activated` so callers and
                     // the doc-tests drive it the same way.
                     Item { id: coin; objectName: "flowCoin"; visible: false; enabled: !sheetRoot.working && !sheetRoot.requested; property int currentIndex: 0; signal activated(int index); onActivated: sheetRoot.refreshPage() }
-                    RowLayout {
+                    // On one line, centred, as before; Test networks goes under where the line is short.
+                    Flow {
+                        id: coinRow
                         Layout.alignment: Qt.AlignHCenter
+                        Layout.preferredWidth: Math.min(parent.width, coinEthereum.implicitWidth + coinBitcoin.implicitWidth + spacing
+                                                        + (testnet.visible ? testnet.implicitWidth + spacing : 0))
                         spacing: Theme.spacing.large
-                        LogosRadioButton { objectName: "flowCoinEthereum"; text: "Ethereum"; checkable: false; checked: coin.currentIndex === 0; enabled: !sheetRoot.working && !sheetRoot.requested; onClicked: { coin.currentIndex = 0; coin.activated(0) } }
-                        LogosRadioButton { objectName: "flowCoinBitcoin"; text: "Bitcoin"; checkable: false; checked: coin.currentIndex === 1; enabled: !sheetRoot.working && !sheetRoot.requested; onClicked: { coin.currentIndex = 1; coin.activated(1) } }
+                        LogosRadioButton { id: coinEthereum; objectName: "flowCoinEthereum"; text: "Ethereum"; checkable: false; checked: coin.currentIndex === 0; enabled: !sheetRoot.working && !sheetRoot.requested; onClicked: { coin.currentIndex = 0; coin.activated(0) } }
+                        LogosRadioButton { id: coinBitcoin; objectName: "flowCoinBitcoin"; text: "Bitcoin"; checkable: false; checked: coin.currentIndex === 1; enabled: !sheetRoot.working && !sheetRoot.requested; onClicked: { coin.currentIndex = 1; coin.activated(1) } }
                         LogosCheckbox { id: testnet; objectName: "flowTestnet"; visible: coin.currentIndex === 1; enabled: !sheetRoot.working && !sheetRoot.requested; text: "Test networks"; onToggled: sheetRoot.refreshPage() }
                     }
                     RowLayout {
-                        LogosCheckbox { id: advanced; text: "Advanced derivation settings" }
+                        Layout.fillWidth: true
+                        LogosCheckbox { id: advanced; Layout.fillWidth: true; Layout.maximumWidth: Math.ceil(implicitWidth); text: "Advanced derivation settings" }
                         LogosInfoButton { objectName: "derivationInfo"; title: "Finding the same accounts"; Accessible.name: "Help: Finding the same accounts"; text: "The recovery phrase, BIP39 passphrase and derivation path together determine an account. Use the same settings as the wallet you are restoring. Ethereum branches and Bitcoin address types can reveal different accounts from the same phrase. The Bitcoin preview shows the first receiving address for each account, not every address in it." }
+                        // The row is as wide as the sheet; what the two don't take stays at its end.
+                        Item { Layout.fillWidth: true }
                     }
-                    RowLayout {
+                    LogosItemLayout {
                         visible: advanced.checked; Layout.fillWidth: true
-                        LogosText { visible: coin.currentIndex === 0; text: "Ethereum account branch" }
-                        LogosTextField {
-                            id: evmAccount; objectName: "flowEvmBranch"; visible: coin.currentIndex === 0
-                            Layout.fillWidth: true; text: "0"; enabled: !sheetRoot.working
-                            validator: RegularExpressionValidator { regularExpression: /[0-9]{1,10}/ }
+                        spacing: Theme.spacing.small
+                        // Preview moves under before the branch field or the address types would shrink.
+                        minimumContentWidth: derivationChoice.implicitWidth
+                        RowLayout {
+                            id: derivationChoice
+                            LogosText { visible: coin.currentIndex === 0; text: "Ethereum account branch" }
+                            LogosTextField {
+                                id: evmAccount; objectName: "flowEvmBranch"; visible: coin.currentIndex === 0
+                                Layout.fillWidth: true; Layout.minimumWidth: Theme.spacing.xxlarge * 2; text: "0"; enabled: !sheetRoot.working
+                                validator: RegularExpressionValidator { regularExpression: /[0-9]{1,10}/ }
+                            }
+                            Item { id: scriptType; objectName: "flowScript"; visible: false; enabled: !sheetRoot.working && !sheetRoot.requested; property int currentIndex: 0; signal activated(int index); onActivated: sheetRoot.refreshPage() }
+                            LogosRadioButton { visible: coin.currentIndex === 1; text: "Native SegWit"; checkable: false; checked: scriptType.currentIndex === 0; enabled: !sheetRoot.working && !sheetRoot.requested; onClicked: { scriptType.currentIndex = 0; scriptType.activated(0) } }
+                            LogosRadioButton { visible: coin.currentIndex === 1; text: "Taproot"; checkable: false; checked: scriptType.currentIndex === 1; enabled: !sheetRoot.working && !sheetRoot.requested; onClicked: { scriptType.currentIndex = 1; scriptType.activated(1) } }
                         }
-                        Item { id: scriptType; objectName: "flowScript"; visible: false; enabled: !sheetRoot.working && !sheetRoot.requested; property int currentIndex: 0; signal activated(int index); onActivated: sheetRoot.refreshPage() }
-                        LogosRadioButton { visible: coin.currentIndex === 1; text: "Native SegWit"; checkable: false; checked: scriptType.currentIndex === 0; enabled: !sheetRoot.working && !sheetRoot.requested; onClicked: { scriptType.currentIndex = 0; scriptType.activated(0) } }
-                        LogosRadioButton { visible: coin.currentIndex === 1; text: "Taproot"; checkable: false; checked: scriptType.currentIndex === 1; enabled: !sheetRoot.working && !sheetRoot.requested; onClicked: { scriptType.currentIndex = 1; scriptType.activated(1) } }
-                        LogosButton { text: "Preview"; enabled: !sheetRoot.working; onClicked: sheetRoot.refreshPage() }
+                        meta: LogosButton { text: "Preview"; enabled: !sheetRoot.working; onClicked: sheetRoot.refreshPage() }
                     }
                     LogosText {
                         visible: coin.currentIndex === 1
@@ -446,14 +472,17 @@ LogosDialog {
                             }
                         }
                     }
-                    RowLayout {
+                    LogosItemLayout {
                         Layout.fillWidth: true
-                        LogosButton { objectName: "flowPrevious"; text: "Previous"; enabled: !sheetRoot.working && sheetRoot.page > 0; onClicked: { sheetRoot.page--; sheetRoot.preview() } }
-                        LogosText { text: (sheetRoot.page * 5) + "–" + (sheetRoot.page * 5 + 4); color: Theme.palette.textSecondary; font.pixelSize: Theme.typography.secondaryText }
-                        Item { Layout.fillWidth: true }
-                        LogosText { visible: sheetRoot.selected.length > 0; text: sheetRoot.selected.length + " selected (up to 20)"; color: Theme.palette.textSecondary; font.pixelSize: Theme.typography.secondaryText }
-                        Item { Layout.fillWidth: true }
-                        LogosButton { objectName: "flowNext"; text: "Next"; enabled: !sheetRoot.working && sheetRoot.page < 429496728; onClicked: { sheetRoot.page++; sheetRoot.preview() } }
+                        spacing: Theme.spacing.small
+                        leading: LogosButton { objectName: "flowPrevious"; text: "Previous"; enabled: !sheetRoot.working && sheetRoot.page > 0; onClicked: { sheetRoot.page--; sheetRoot.preview() } }
+                        LogosText {
+                            objectName: "flowPageInfo"
+                            wrapMode: Text.WordWrap; color: Theme.palette.textSecondary; font.pixelSize: Theme.typography.secondaryText
+                            text: (sheetRoot.page * 5) + "–" + (sheetRoot.page * 5 + 4)
+                                  + (sheetRoot.selected.length > 0 ? "  ·  " + sheetRoot.selected.length + " selected (up to 20)" : "")
+                        }
+                        trailing: LogosButton { objectName: "flowNext"; text: "Next"; enabled: !sheetRoot.working && sheetRoot.page < 429496728; onClicked: { sheetRoot.page++; sheetRoot.preview() } }
                     }
                 }
                 // Step 3: the wallet's name and each account's, one block per account as in Keycard.
@@ -518,9 +547,12 @@ LogosDialog {
                         }
                         RowLayout {
                             visible: !sheetRoot.keptId
+                            Layout.fillWidth: true
                             Layout.topMargin: Theme.spacing.small
-                            LogosCheckbox { id: keep; objectName: "flowKeepRecovery"; text: "Keep an encrypted recovery source" }
+                            LogosCheckbox { id: keep; objectName: "flowKeepRecovery"; Layout.fillWidth: true; Layout.maximumWidth: Math.ceil(implicitWidth); text: "Keep an encrypted recovery source" }
                             LogosInfoButton { objectName: "recoverySourceInfo"; title: "Keeping a recovery source"; Accessible.name: "Help: Keeping a recovery source"; text: "Account files hold only the keys needed for the selected accounts. The optional recovery source is a separate encrypted file, under this same password, that can derive more accounts from the phrase later. Without it, you type the recovery phrase again to add accounts. Keep your own written backup either way; a BIP39 passphrase is not saved here." }
+                            // The row is as wide as the sheet; what the two don't take stays at its end.
+                            Item { Layout.fillWidth: true }
                         }
                     }
                 }
@@ -531,33 +563,52 @@ LogosDialog {
                 }
             }
         }
-        RowLayout {
+        LogosButtonRow {
+            objectName: "flowButtons"
             Layout.fillWidth: true
             // Left: Cancel on every step (the dialog has no close button on desktop), Back beside it after the first.
-            LogosButton { objectName: "flowCancel"; text: "Cancel"; enabled: !sheetRoot.working; onClicked: sheetRoot.close() }
-            LogosButton {
-                objectName: "flowBack"; text: "Back"; visible: sheetRoot.step > 0 || (sheetRoot.requested && sheetRoot.step === 0); enabled: !sheetRoot.working
-                onClicked: { if (sheetRoot.step === 0) { sheetRoot.clearSecrets(); sheetRoot.keptId = ""; sheetRoot.walletSeed = ""; hasPassphrase.checked = false; sheetRoot.mode = "request" }; sheetRoot.step--; sheetRoot.notice = ""; if (sheetRoot.step === 0) { sheetRoot.rows = []; sheetRoot.selected = [] } }
-            }
-            Item { Layout.fillWidth: true }
-            LogosButton {
-                objectName: "flowContinue"; visible: sheetRoot.step === 0
-                variant: LogosButton.Variant.Primary
-                text: sheetRoot.working ? "Loading…" : "Continue"
-                enabled: !sheetRoot.working && (sheetRoot.keptId ? phrasePw.text.length > 0
-                    : sheetRoot.mode !== "create" ? words.text.trim().length > 0
-                    : !sheetRoot.showGenerated && sheetRoot.confirmValid)
-                onClicked: sheetRoot.preview()
-            }
-            LogosButton { objectName: "flowReview"; visible: sheetRoot.step === 1; variant: LogosButton.Variant.Primary; text: "Continue"; enabled: !sheetRoot.working && sheetRoot.selected.length > 0; onClicked: sheetRoot.step = 2 }
-            LogosButton { objectName: "flowToPassword"; visible: sheetRoot.step === 2; variant: LogosButton.Variant.Primary; text: "Continue"; enabled: !sheetRoot.working; onClicked: sheetRoot.step = 3 }
-            LogosButton {
-                objectName: "flowSave"; visible: sheetRoot.step === 3; variant: LogosButton.Variant.Primary
-                text: sheetRoot.working ? "Saving…" : "Add " + sheetRoot.selected.length + (sheetRoot.selected.length === 1 ? " account" : " accounts")
-                enabled: !sheetRoot.working && sheetRoot.selected.length > 0 && password.text.length > 0
-                         && (sheetRoot.joining || password.text === repeatPassword.text)
-                onClicked: sheetRoot.saveSelection()
-            }
+            stackOnPhone: false
+            leftActions: [
+                LogosButton { objectName: "flowCancel"; text: "Cancel"; enabled: !sheetRoot.working; onClicked: sheetRoot.close() },
+                LogosButton {
+                    objectName: "flowBack"; text: "Back"; visible: sheetRoot.step > 0 || (sheetRoot.requested && sheetRoot.step === 0); enabled: !sheetRoot.working
+                    onClicked: { if (sheetRoot.step === 0) { sheetRoot.clearSecrets(); sheetRoot.keptId = ""; sheetRoot.walletSeed = ""; hasPassphrase.checked = false; sheetRoot.mode = "request" }; sheetRoot.step--; sheetRoot.notice = ""; if (sheetRoot.step === 0) { sheetRoot.rows = []; sheetRoot.selected = [] } }
+                }
+            ]
+            // One slot for the step's main button: the row measures every button it holds, hidden
+            // or not, so four of them side by side would stack it on a desktop.
+            rightActions: [
+                Item {
+                    id: mainAction
+                    readonly property Item shown: [continueButton, reviewButton, toPasswordButton, saveButton]
+                                                  .filter(function (b) { return b.visible })[0] || null
+                    implicitWidth: shown ? shown.implicitWidth : 0
+                    implicitHeight: shown ? shown.implicitHeight : 0
+                    LogosButton {
+                        id: continueButton
+                        objectName: "flowContinue"; visible: sheetRoot.step === 0
+                        anchors.fill: parent
+                        variant: LogosButton.Variant.Primary
+                        text: sheetRoot.working ? "Loading…" : "Continue"
+                        enabled: !sheetRoot.working && (sheetRoot.keptId ? phrasePw.text.length > 0
+                            : sheetRoot.mode !== "create" ? words.text.trim().length > 0
+                            : !sheetRoot.showGenerated && sheetRoot.confirmValid)
+                        onClicked: sheetRoot.preview()
+                    }
+                    LogosButton { id: reviewButton; objectName: "flowReview"; visible: sheetRoot.step === 1; anchors.fill: parent; variant: LogosButton.Variant.Primary; text: "Continue"; enabled: !sheetRoot.working && sheetRoot.selected.length > 0; onClicked: sheetRoot.step = 2 }
+                    LogosButton { id: toPasswordButton; objectName: "flowToPassword"; visible: sheetRoot.step === 2; anchors.fill: parent; variant: LogosButton.Variant.Primary; text: "Continue"; enabled: !sheetRoot.working; onClicked: sheetRoot.step = 3 }
+                    LogosButton {
+                        id: saveButton
+                        objectName: "flowSave"; visible: sheetRoot.step === 3
+                        anchors.fill: parent
+                        variant: LogosButton.Variant.Primary
+                        text: sheetRoot.working ? "Saving…" : "Add " + sheetRoot.selected.length + (sheetRoot.selected.length === 1 ? " account" : " accounts")
+                        enabled: !sheetRoot.working && sheetRoot.selected.length > 0 && password.text.length > 0
+                                 && (sheetRoot.joining || password.text === repeatPassword.text)
+                        onClicked: sheetRoot.saveSelection()
+                    }
+                }
+            ]
         }
     }
 }

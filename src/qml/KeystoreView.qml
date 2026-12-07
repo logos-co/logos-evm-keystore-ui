@@ -3,6 +3,7 @@ import QtQuick.Controls 2.15
 import QtQuick.Layouts 1.15
 import QtQuick.Dialogs
 import Logos.Controls
+import Logos.Layouts
 import Logos.Icons
 import Logos.Theme
 import "tree.js" as Tree
@@ -561,14 +562,17 @@ Item {
     readonly property var loosePhrases: root.phrases.filter(function (p) { return root.cardPhraseIds.indexOf(p.id) < 0 })
 
 
-    RowLayout {
+    LogosItemLayout {
         id: pageHeader
         // The title row spans the window; the content below is the 560 column.
         anchors.top: parent.top
         anchors.left: parent.left
         anchors.right: parent.right
-        anchors.margins: Theme.spacing.medium
-        // Title, (i) and a one-line subtitle, as in the Keycard and Signer apps.
+        anchors.topMargin: Theme.spacing.medium
+        anchors.leftMargin: Theme.pageMargin(root.width)
+        anchors.rightMargin: Theme.pageMargin(root.width)
+        spacing: Theme.spacing.small
+        // Title, (i) and a subtitle, as in the Keycard and Signer apps.
         ColumnLayout {
             spacing: 0
             RowLayout {
@@ -576,19 +580,21 @@ Item {
                 LogosText {
                     text: "Keystore"
                     color: Theme.palette.text
-                    font.pixelSize: 28
+                    font.pixelSize: Theme.typography.titleText
                     font.weight: Theme.typography.weightBold
                 }
                 LogosInfoButton { objectName: "keystoreFilesInfo"; title: "Account files and recovery groups"; Accessible.name: "Help: Account files and recovery groups"; text: "Each saved account has an encrypted file. Ethereum accounts use standard keystore JSON files; Bitcoin accounts use Bitcoin account files. Accounts derived from one recovery phrase are grouped together. An optional, separate encrypted recovery source lets you add more accounts later. Hardware accounts are managed in their device app." }
+                Item { Layout.fillWidth: true }
             }
             LogosText {
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
                 text: "Wallets and accounts kept on this computer"
                 color: Theme.palette.textSecondary
                 font.pixelSize: Theme.typography.secondaryText
             }
         }
-        Item { Layout.fillWidth: true }
-        LogosBadge {
+        trailing: LogosBadge {
             objectName: "custodianBadge"
             text: root.custodian ? "CUSTODIAN" : "READ ONLY"
             color: root.custodian ? Theme.palette.success : Theme.palette.warning
@@ -601,7 +607,7 @@ Item {
         anchors.bottom: parent.bottom
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.margins: Theme.spacing.medium
-        width: Math.min(parent.width - 2 * Theme.spacing.medium, 560)
+        width: Math.min(parent.width - 2 * Theme.pageMargin(root.width), 560)
         spacing: Theme.spacing.small
 
         // Said once, plainly, rather than letting every button fail one screen later.
@@ -983,10 +989,13 @@ Item {
     LogosWarningDialog {
         id: removeSeedWalletDialog
         objectName: "removeSeedWalletDialog"
+        property bool working: false
+        // From an action's click until its call answers: no Escape, press outside, drag down, Cancel
+        // or Close, so the answer lands on the sheet that asked, and a second click takes nothing.
+        closePolicy: working ? Popup.NoAutoClose : (Popup.CloseOnEscape | Popup.CloseOnPressOutside)
         title: "Remove this wallet?"
         accentColor: Theme.palette.error
-        anchors.centerIn: parent
-        width: Math.min(parent.width - 40, 560)
+        preferredWidth: 560
 
         property string seed: ""
         property string shownTitle: ""
@@ -997,7 +1006,7 @@ Item {
         onOpened: { removeSeedAck.checked = false; removeSeedPassword.text = ""; removeSeedError.clear() }
         onClosed: { removeSeedAck.checked = false; removeSeedPassword.text = ""; seed = ""; removeSeedError.clear() }
 
-        contentItem: ColumnLayout {
+        body: ColumnLayout {
             spacing: Theme.spacing.small
 
             LogosText {
@@ -1040,24 +1049,32 @@ Item {
             LogosCheckbox {
                 id: removeSeedAck
                 objectName: "removeSeedWalletAck"
+                Layout.fillWidth: true
+                // Ends where its label does: the rest of its line is no tap on it.
+                Layout.maximumWidth: Math.ceil(implicitWidth)
                 text: "I want this wallet removed"
             }
-            RowLayout {
+            LogosButtonRow {
                 Layout.fillWidth: true
-                LogosButton { objectName: "removeSeedWalletCancel"; text: "Cancel"; onClicked: removeSeedWalletDialog.close() }
-                Item { Layout.fillWidth: true }
-                LogosButton {
-                    objectName: "removeSeedWalletConfirm"
-                    text: "Remove wallet"
-                    enabled: removeSeedAck.checked && removeSeedWalletDialog.seed !== ""
-                             && (!removeSeedWalletDialog.withPassword || removeSeedPassword.text.length > 0)
-                    onClicked: {
-                        removeSeedError.clear()
-                        logos.watch(root.backend.removeSeedWallet(removeSeedWalletDialog.seed, removeSeedPassword.text),
-                            function (good) { if (good) removeSeedWalletDialog.close(); else removeSeedError.take(root.backend, "Nothing was removed.") },
-                            function () { removeSeedError.lost() })
+                stackOnPhone: false
+                leftActions: [
+                    LogosButton { objectName: "removeSeedWalletCancel"; enabled: !removeSeedWalletDialog.working; text: "Cancel"; onClicked: removeSeedWalletDialog.close() }
+                ]
+                rightActions: [
+                    LogosButton {
+                        objectName: "removeSeedWalletConfirm"
+                        text: "Remove wallet"
+                        enabled: !removeSeedWalletDialog.working && removeSeedAck.checked && removeSeedWalletDialog.seed !== ""
+                                 && (!removeSeedWalletDialog.withPassword || removeSeedPassword.text.length > 0)
+                        onClicked: {
+                            removeSeedError.clear()
+                            removeSeedWalletDialog.working = true
+                            logos.watch(root.backend.removeSeedWallet(removeSeedWalletDialog.seed, removeSeedPassword.text),
+                                function (good) { removeSeedWalletDialog.working = false; if (good) removeSeedWalletDialog.close(); else removeSeedError.take(root.backend, "Nothing was removed.") },
+                                function () { removeSeedWalletDialog.working = false; removeSeedError.lost() })
+                        }
                     }
-                }
+                ]
             }
         }
     }
@@ -1069,16 +1086,19 @@ Item {
     LogosWarningDialog {
         id: removeWalletDialog
         objectName: "removeWalletDialog"
+        property bool working: false
+        // From an action's click until its call answers: no Escape, press outside, drag down, Cancel
+        // or Close, so the answer lands on the sheet that asked, and a second click takes nothing.
+        closePolicy: working ? Popup.NoAutoClose : (Popup.CloseOnEscape | Popup.CloseOnPressOutside)
         title: "Remove this account file?"
         accentColor: Theme.palette.error
-        anchors.centerIn: parent
-        width: Math.min(parent.width - 40, 560)
+        preferredWidth: 560
 
         property var group: null
         onOpened: { removeAck.checked = false; removeWalletError.clear() }
         onClosed: { removeAck.checked = false; group = null; removeWalletError.clear() }
 
-        contentItem: ColumnLayout {
+        body: ColumnLayout {
             spacing: Theme.spacing.small
 
             // In the body, not the title: LogosDialog renders `title` through a bare
@@ -1120,24 +1140,32 @@ Item {
             LogosCheckbox {
                 id: removeAck
                 objectName: "removeWalletAck"
+                Layout.fillWidth: true
+                // Ends where its label does: the rest of its line is no tap on it.
+                Layout.maximumWidth: Math.ceil(implicitWidth)
                 text: "I want this account file removed"
             }
             SheetError { id: removeWalletError; objectName: "removeWalletError" }
-            RowLayout {
+            LogosButtonRow {
                 Layout.fillWidth: true
-                LogosButton { objectName: "removeWalletCancel"; text: "Cancel"; onClicked: removeWalletDialog.close() }
-                Item { Layout.fillWidth: true }
-                LogosButton {
-                    objectName: "removeWalletConfirm"
-                    text: "Remove this account file"
-                    enabled: removeAck.checked && removeWalletDialog.group !== null
-                    onClicked: {
-                        removeWalletError.clear()
-                        logos.watch(root.backend.removeWallet(removeWalletDialog.group.id),
-                            function (good) { if (good) removeWalletDialog.close(); else removeWalletError.take(root.backend, "Nothing was removed.") },
-                            function () { removeWalletError.lost() })
+                stackOnPhone: false
+                leftActions: [
+                    LogosButton { objectName: "removeWalletCancel"; enabled: !removeWalletDialog.working; text: "Cancel"; onClicked: removeWalletDialog.close() }
+                ]
+                rightActions: [
+                    LogosButton {
+                        objectName: "removeWalletConfirm"
+                        text: "Remove this account file"
+                        enabled: !removeWalletDialog.working && removeAck.checked && removeWalletDialog.group !== null
+                        onClicked: {
+                            removeWalletError.clear()
+                            removeWalletDialog.working = true
+                            logos.watch(root.backend.removeWallet(removeWalletDialog.group.id),
+                                function (good) { removeWalletDialog.working = false; if (good) removeWalletDialog.close(); else removeWalletError.take(root.backend, "Nothing was removed.") },
+                                function () { removeWalletDialog.working = false; removeWalletError.lost() })
+                        }
                     }
-                }
+                ]
             }
         }
     }
@@ -1158,12 +1186,15 @@ Item {
     LogosDialog {
         id: keySheet
         objectName: "importKeySheet"
+        property bool working: false
+        // From an action's click until its call answers: no Escape, press outside, drag down, Cancel
+        // or Close, so the answer lands on the sheet that asked, and a second click takes nothing.
+        closePolicy: working ? Popup.NoAutoClose : (Popup.CloseOnEscape | Popup.CloseOnPressOutside)
         title: "Import a private key"
-        anchors.centerIn: parent
-        width: Math.min(parent.width - 40, 560)
+        preferredWidth: 560
         onOpened: { keyField.text = ""; keyPw.text = ""; keyError.clear() }
         onClosed: { keyField.text = ""; keyPw.text = ""; keyError.clear() }
-        contentItem: ColumnLayout {
+        body: ColumnLayout {
             spacing: Theme.spacing.small
             LogosTextField {
                 id: keyField
@@ -1180,21 +1211,26 @@ Item {
                 placeholderText: "Password for this account"
             }
             SheetError { id: keyError; objectName: "importKeyError" }
-            RowLayout {
+            LogosButtonRow {
                 Layout.fillWidth: true
-                LogosButton { text: "Cancel"; onClicked: keySheet.close() }
-                Item { Layout.fillWidth: true }
-                LogosButton {
-                    objectName: "importKeyConfirm"
-                    text: "Import"
-                    enabled: keyField.text.trim().length > 0 && keyPw.text.length > 0
-                    onClicked: {
-                        keyError.clear()
-                        logos.watch(root.backend.importPrivateKey(keyField.text.trim(), keyPw.text),
-                            function (good) { if (good) keySheet.close(); else keyError.take(root.backend, "The key was not imported.") },
-                            function () { keyError.lost() })
+                stackOnPhone: false
+                leftActions: [
+                    LogosButton { objectName: "importKeyCancel"; text: "Cancel"; enabled: !keySheet.working; onClicked: keySheet.close() }
+                ]
+                rightActions: [
+                    LogosButton {
+                        objectName: "importKeyConfirm"
+                        text: "Import"
+                        enabled: !keySheet.working && keyField.text.trim().length > 0 && keyPw.text.length > 0
+                        onClicked: {
+                            keyError.clear()
+                            keySheet.working = true
+                            logos.watch(root.backend.importPrivateKey(keyField.text.trim(), keyPw.text),
+                                function (good) { keySheet.working = false; if (good) keySheet.close(); else keyError.take(root.backend, "The key was not imported.") },
+                                function () { keySheet.working = false; keyError.lost() })
+                        }
                     }
-                }
+                ]
             }
         }
     }
@@ -1202,9 +1238,12 @@ Item {
     LogosDialog {
         id: vaultSheet
         objectName: "importVaultSheet"
+        property bool working: false
+        // From an action's click until its call answers: no Escape, press outside, drag down, Cancel
+        // or Close, so the answer lands on the sheet that asked, and a second click takes nothing.
+        closePolicy: working ? Popup.NoAutoClose : (Popup.CloseOnEscape | Popup.CloseOnPressOutside)
         title: "Import a keystore file"
-        anchors.centerIn: parent
-        width: Math.min(parent.width - 40, 560)
+        preferredWidth: 560
         property string fileUrl: ""
         onOpened: { fileUrl = ""; vaultField.text = ""; vaultOld.text = ""; vaultNew.text = ""; pasteJson.checked = false; vaultError.clear() }
         onClosed: { fileUrl = ""; vaultField.text = ""; vaultOld.text = ""; vaultNew.text = ""; vaultError.clear() }
@@ -1214,7 +1253,7 @@ Item {
             nameFilters: ["Keystore files (*.json)", "All files (*)"]
             onAccepted: vaultSheet.fileUrl = selectedFile.toString()
         }
-        contentItem: ColumnLayout {
+        body: ColumnLayout {
             spacing: Theme.spacing.small
             LogosButton { visible: !pasteJson.checked; text: "Choose keystore file…"; onClicked: vaultPicker.open() }
             LogosText { visible: !pasteJson.checked; Layout.fillWidth: true; wrapMode: Text.WrapAnywhere; textFormat: Text.PlainText; text: vaultSheet.fileUrl }
@@ -1241,22 +1280,27 @@ Item {
                 placeholderText: "Password to store it under here"
             }
             SheetError { id: vaultError; objectName: "importVaultError" }
-            RowLayout {
+            LogosButtonRow {
                 Layout.fillWidth: true
-                LogosButton { text: "Cancel"; onClicked: vaultSheet.close() }
-                Item { Layout.fillWidth: true }
-                LogosButton {
-                    objectName: "importVaultConfirm"
-                    text: "Import"
-                    enabled: (pasteJson.checked ? vaultField.text.trim().length > 0 : vaultSheet.fileUrl.length > 0) && vaultNew.text.length > 0
-                    onClicked: {
-                        vaultError.clear()
-                        logos.watch(pasteJson.checked ? root.backend.importVaultJson(vaultField.text.trim(), vaultOld.text, vaultNew.text)
-                                                      : root.backend.importVaultFile(vaultSheet.fileUrl, vaultOld.text, vaultNew.text),
-                            function (good) { if (good) vaultSheet.close(); else vaultError.take(root.backend, "The file was not imported.") },
-                            function () { vaultError.lost() })
+                stackOnPhone: false
+                leftActions: [
+                    LogosButton { objectName: "importVaultCancel"; text: "Cancel"; enabled: !vaultSheet.working; onClicked: vaultSheet.close() }
+                ]
+                rightActions: [
+                    LogosButton {
+                        objectName: "importVaultConfirm"
+                        text: "Import"
+                        enabled: !vaultSheet.working && (pasteJson.checked ? vaultField.text.trim().length > 0 : vaultSheet.fileUrl.length > 0) && vaultNew.text.length > 0
+                        onClicked: {
+                            vaultError.clear()
+                            vaultSheet.working = true
+                            logos.watch(pasteJson.checked ? root.backend.importVaultJson(vaultField.text.trim(), vaultOld.text, vaultNew.text)
+                                                          : root.backend.importVaultFile(vaultSheet.fileUrl, vaultOld.text, vaultNew.text),
+                                function (good) { vaultSheet.working = false; if (good) vaultSheet.close(); else vaultError.take(root.backend, "The file was not imported.") },
+                                function () { vaultSheet.working = false; vaultError.lost() })
+                        }
                     }
-                }
+                ]
             }
         }
     }
@@ -1274,16 +1318,19 @@ Item {
     LogosWarningDialog {
         id: forgetKeyDialog
         objectName: "forgetKeyDialog"
+        property bool working: false
+        // From an action's click until its call answers: no Escape, press outside, drag down, Cancel
+        // or Close, so the answer lands on the sheet that asked, and a second click takes nothing.
+        closePolicy: working ? Popup.NoAutoClose : (Popup.CloseOnEscape | Popup.CloseOnPressOutside)
         title: "Stop keeping the derivation key?"
         accentColor: Theme.palette.error
-        anchors.centerIn: parent
-        width: Math.min(parent.width - 40, 560)
+        preferredWidth: 560
 
         property var group: null
         onOpened: { forgetKeyAck.checked = false; forgetKeyError.clear() }
         onClosed: { forgetKeyAck.checked = false; group = null; forgetKeyError.clear() }
 
-        contentItem: ColumnLayout {
+        body: ColumnLayout {
             spacing: Theme.spacing.small
             LogosText {
                 objectName: "forgetKeyWarning"
@@ -1295,23 +1342,28 @@ Item {
                       + "already have keep working exactly as they do now — they simply stop being "
                       + "extendable, so adding another means typing the phrase again."
             }
-            LogosCheckbox { id: forgetKeyAck; objectName: "forgetKeyAck"; text: "I understand this cannot be undone" }
+            LogosCheckbox { id: forgetKeyAck; objectName: "forgetKeyAck"; Layout.fillWidth: true; Layout.maximumWidth: Math.ceil(implicitWidth); text: "I understand this cannot be undone" }
             SheetError { id: forgetKeyError; objectName: "forgetKeyError" }
-            RowLayout {
+            LogosButtonRow {
                 Layout.fillWidth: true
-                LogosButton { objectName: "forgetKeyCancel"; text: "Cancel"; onClicked: forgetKeyDialog.close() }
-                Item { Layout.fillWidth: true }
-                LogosButton {
-                    objectName: "forgetKeyConfirm"
-                    text: "Stop keeping the derivation key"
-                    enabled: forgetKeyAck.checked && forgetKeyDialog.group !== null
-                    onClicked: {
-                        forgetKeyError.clear()
-                        logos.watch(root.backend.forgetDerivation(forgetKeyDialog.group.id),
-                            function (good) { if (good) forgetKeyDialog.close(); else forgetKeyError.take(root.backend, "The derivation key is still kept.") },
-                            function () { forgetKeyError.lost() })
+                stackOnPhone: false
+                leftActions: [
+                    LogosButton { objectName: "forgetKeyCancel"; enabled: !forgetKeyDialog.working; text: "Cancel"; onClicked: forgetKeyDialog.close() }
+                ]
+                rightActions: [
+                    LogosButton {
+                        objectName: "forgetKeyConfirm"
+                        text: "Stop keeping the derivation key"
+                        enabled: !forgetKeyDialog.working && forgetKeyAck.checked && forgetKeyDialog.group !== null
+                        onClicked: {
+                            forgetKeyError.clear()
+                            forgetKeyDialog.working = true
+                            logos.watch(root.backend.forgetDerivation(forgetKeyDialog.group.id),
+                                function (good) { forgetKeyDialog.working = false; if (good) forgetKeyDialog.close(); else forgetKeyError.take(root.backend, "The derivation key is still kept.") },
+                                function () { forgetKeyDialog.working = false; forgetKeyError.lost() })
+                        }
                     }
-                }
+                ]
             }
         }
     }

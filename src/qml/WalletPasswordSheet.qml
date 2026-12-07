@@ -21,12 +21,14 @@ LogosDialog {
     property var tried: []
     property var left: []
     property bool working: false
+    // From an action's click until its call answers: no Escape, press outside, drag down, Cancel
+    // or Close, so the answer lands on the sheet that asked, and a second click takes nothing.
+    closePolicy: working ? Popup.NoAutoClose : (Popup.CloseOnEscape | Popup.CloseOnPressOutside)
     property bool attempted: false
 
     readonly property bool more: sheetRoot.left.length > 0
 
-    anchors.centerIn: parent
-    width: Math.min(parent.width - 40, 560)
+    preferredWidth: 560
 
     function clear() { oldPw.text = ""; newPw.text = ""; repeatPw.text = ""; sheetRoot.tried = [] }
     onOpened: { clear(); sheetRoot.left = []; sheetRoot.working = false; sheetRoot.attempted = false; sheetError.clear() }
@@ -54,7 +56,7 @@ LogosDialog {
         }, function () { sheetRoot.working = false; sheetError.lost() })
     }
 
-    contentItem: ColumnLayout {
+    body: ColumnLayout {
         spacing: Theme.spacing.small
 
         LogosText {
@@ -114,22 +116,27 @@ LogosDialog {
             text: sheetRoot.hint
         }
         SheetError { id: sheetError; objectName: "walletPasswordError" }
-        RowLayout {
+        LogosButtonRow {
             Layout.fillWidth: true
-            LogosButton {
-                objectName: "walletPasswordClose"
-                // What moved stays moved: the rest keep their own passwords until asked again.
-                text: sheetRoot.more ? "Leave the rest" : "Cancel"
-                onClicked: sheetRoot.close()
-            }
-            Item { Layout.fillWidth: true }
-            LogosButton {
-                objectName: "walletPasswordConfirm"
-                text: sheetRoot.more ? "Continue" : "Change password"
-                enabled: !sheetRoot.working && sheetRoot.seed.length > 0 && oldPw.text.length > 0
-                         && newPw.text.length > 0 && newPw.text === repeatPw.text
-                onClicked: sheetRoot.submit()
-            }
+            stackOnPhone: false
+            leftActions: [
+                LogosButton {
+                    objectName: "walletPasswordClose"
+                    enabled: !sheetRoot.working
+                    // What moved stays moved: the rest keep their own passwords until asked again.
+                    text: sheetRoot.more ? "Leave the rest" : "Cancel"
+                    onClicked: sheetRoot.close()
+                }
+            ]
+            rightActions: [
+                LogosButton {
+                    objectName: "walletPasswordConfirm"
+                    text: sheetRoot.more ? "Continue" : "Change password"
+                    enabled: !sheetRoot.working && sheetRoot.seed.length > 0 && oldPw.text.length > 0
+                             && newPw.text.length > 0 && newPw.text === repeatPw.text
+                    onClicked: sheetRoot.submit()
+                }
+            ]
         }
     }
 }

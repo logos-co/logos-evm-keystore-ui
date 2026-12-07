@@ -19,6 +19,10 @@ LogosDialog {
     title: "Manage account file"
 
     property var backend: null
+    property bool working: false
+    // From an action's click until its call answers: no Escape, press outside, drag down, Cancel
+    // or Close, so the answer lands on the sheet that asked, and a second click takes nothing.
+    closePolicy: working ? Popup.NoAutoClose : (Popup.CloseOnEscape | Popup.CloseOnPressOutside)
     // The row's title as the list shows it, and whether a wallet (seed) stands over the row and
     // keeps its recovery phrase here: then accounts are added from that phrase's password.
     property string rowTitle: ""
@@ -80,10 +84,10 @@ LogosDialog {
     readonly property bool duplicateName:
         (view && group) ? view.walletQualifierOf(group.id).length > 0 : false
 
-    anchors.centerIn: parent
-    width: Math.min(parent.width - 40, 560)
+    preferredWidth: 560
 
     onOpened: {
+        working = false
         sheetError.clear()
         forgetAck.checked = false
         nameField.text = sheetRoot.storedName
@@ -92,7 +96,7 @@ LogosDialog {
     }
     onClosed: { forgetAck.checked = false; credPw.text = ""; sheetRoot.credAddress = ""; sheetError.clear() }
 
-    contentItem: ColumnLayout {
+    body: ColumnLayout {
         spacing: Theme.spacing.small
 
         LogosText {
@@ -128,15 +132,16 @@ LogosDialog {
             LogosButton {
                 objectName: "walletNameConfirm"
                 text: "Rename"
-                enabled: sheetRoot.group !== null && sheetRoot.view !== null && sheetRoot.view.custodian
+                enabled: !sheetRoot.working && sheetRoot.group !== null && sheetRoot.view !== null && sheetRoot.view.custodian
                          && (!sheetRoot.needsCredential || credPw.text.length > 0)
                 onClicked: {
                     sheetError.clear()
+                    sheetRoot.working = true
                     logos.watch(sheetRoot.backend.setWalletName(sheetRoot.group.id, nameField.text,
                                                             sheetRoot.provedByAccount ? sheetRoot.credAddress : "",
                                                             sheetRoot.needsCredential ? credPw.text : ""),
-                        function (good) { if (good) credPw.text = ""; else sheetError.take(sheetRoot.backend, "The name was not saved.") },
-                        function () { sheetError.lost() })
+                        function (good) { sheetRoot.working = false; if (good) credPw.text = ""; else sheetError.take(sheetRoot.backend, "The name was not saved.") },
+                        function () { sheetRoot.working = false; sheetError.lost() })
                 }
             }
         }
@@ -290,6 +295,9 @@ LogosDialog {
         LogosCheckbox {
             id: forgetAck
             objectName: "forgetDerivationAck"
+            Layout.fillWidth: true
+            // Ends where its label does: the rest of its line is no tap on it.
+            Layout.maximumWidth: Math.ceil(implicitWidth)
             visible: !sheetRoot.stranded && (sheetRoot.view ? sheetRoot.view.hasKeyOnDisk(sheetRoot.group) : false)
             text: "I understand this cannot be undone"
         }
@@ -297,12 +305,13 @@ LogosDialog {
             objectName: "forgetDerivationConfirm"
             visible: !sheetRoot.stranded && (sheetRoot.view ? sheetRoot.view.hasKeyOnDisk(sheetRoot.group) : false)
             text: "Stop keeping the derivation key"
-            enabled: forgetAck.checked
+            enabled: !sheetRoot.working && forgetAck.checked
             onClicked: {
                 sheetError.clear()
+                sheetRoot.working = true
                 logos.watch(sheetRoot.backend.forgetDerivation(sheetRoot.group.id),
-                    function (good) { if (good) sheetRoot.close(); else sheetError.take(sheetRoot.backend, "The derivation key is still kept.") },
-                    function () { sheetError.lost() })
+                    function (good) { sheetRoot.working = false; if (good) sheetRoot.close(); else sheetError.take(sheetRoot.backend, "The derivation key is still kept.") },
+                    function () { sheetRoot.working = false; sheetError.lost() })
             }
         }
 
@@ -367,6 +376,6 @@ LogosDialog {
         }
 
         SheetError { id: sheetError; objectName: "manageWalletError" }
-        LogosButton { objectName: "manageWalletClose"; text: "Close"; onClicked: sheetRoot.close() }
+        LogosButton { objectName: "manageWalletClose"; enabled: !sheetRoot.working; text: "Close"; onClicked: sheetRoot.close() }
     }
 }

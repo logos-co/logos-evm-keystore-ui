@@ -24,6 +24,9 @@ LogosDialog {
     // A phrase kept here, opened with its own password in place of typing the words.
     property string keptId: ""
     property bool working: false
+    // From an action's click until its call answers: no Escape, press outside, drag down, Cancel
+    // or Close, so the answer lands on the sheet that asked, and a second click takes nothing.
+    closePolicy: working ? Popup.NoAutoClose : (Popup.CloseOnEscape | Popup.CloseOnPressOutside)
     property string notice: ""
 
     signal added()
@@ -53,13 +56,12 @@ LogosDialog {
         clearSecrets()
     }
 
-    anchors.centerIn: parent
-    width: Math.min(parent.width - 40, 600)
+    preferredWidth: 600
 
     onOpened: { clearSecrets(); notice = ""; working = false }
     onClosed: { clearSecrets(); notice = ""; group = ""; account = ""; walletName = ""; keptId = ""; needsPassphrase = false }
 
-    contentItem: ColumnLayout {
+    body: ColumnLayout {
         spacing: Theme.spacing.small
 
         LogosText {
@@ -113,16 +115,29 @@ LogosDialog {
             text: sheetRoot.notice
         }
 
-        RowLayout {
+        LogosButtonRow {
+
             Layout.fillWidth: true
-            LogosButton { objectName: "addAgainCancel"; text: "Cancel"; onClicked: sheetRoot.close() }
-            Item { Layout.fillWidth: true }
-            LogosButton {
-                objectName: "addAgainConfirm"
-                text: sheetRoot.account !== "" ? "Add to the Signer app" : "Add the phrase"
-                enabled: !sheetRoot.working && sheetRoot.ready()
-                onClicked: sheetRoot.submit()
-            }
+
+            stackOnPhone: false
+
+            leftActions: [
+
+                LogosButton { objectName: "addAgainCancel"; enabled: !sheetRoot.working; text: "Cancel"; onClicked: sheetRoot.close() }
+
+            ]
+
+            rightActions: [
+
+                LogosButton {
+                    objectName: "addAgainConfirm"
+                    text: sheetRoot.account !== "" ? "Add to the Signer app" : "Add the phrase"
+                    enabled: !sheetRoot.working && sheetRoot.ready()
+                    onClicked: sheetRoot.submit()
+                }
+
+            ]
+
         }
     }
 }

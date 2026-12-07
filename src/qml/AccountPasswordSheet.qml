@@ -14,10 +14,12 @@ LogosDialog {
     property var backend: null
     property string address: ""
     property bool working: false
+    // From an action's click until its call answers: no Escape, press outside, drag down, Cancel
+    // or Close, so the answer lands on the sheet that asked, and a second click takes nothing.
+    closePolicy: working ? Popup.NoAutoClose : (Popup.CloseOnEscape | Popup.CloseOnPressOutside)
     property bool tried: false
 
-    anchors.centerIn: parent
-    width: Math.min(parent.width - 40, 520)
+    preferredWidth: 520
 
     function clear() { oldPw.text = ""; newPw.text = ""; repeatPw.text = "" }
     onOpened: { clear(); working = false; tried = false; sheetError.clear() }
@@ -28,7 +30,7 @@ LogosDialog {
         : newPw.text.length > 0 && oldPw.text.length === 0 ? "Type the current password too."
         : ""
 
-    contentItem: ColumnLayout {
+    body: ColumnLayout {
         spacing: Theme.spacing.small
 
         LogosText {
@@ -51,25 +53,29 @@ LogosDialog {
             text: sheetRoot.hint
         }
         SheetError { id: sheetError; objectName: "accountPasswordError" }
-        RowLayout {
+        LogosButtonRow {
             Layout.fillWidth: true
-            LogosButton { objectName: "accountPasswordCancel"; text: "Cancel"; onClicked: sheetRoot.close() }
-            Item { Layout.fillWidth: true }
-            LogosButton {
-                objectName: "changePasswordConfirm"
-                text: "Change password"
-                enabled: !sheetRoot.working && oldPw.text.length > 0 && newPw.text.length > 0 && newPw.text === repeatPw.text
-                onClicked: {
-                    sheetRoot.working = true
-                    sheetRoot.tried = true
-                    sheetError.clear()
-                    logos.watch(sheetRoot.backend.changePassword(sheetRoot.address, oldPw.text, newPw.text), function (good) {
-                        sheetRoot.working = false
-                        if (good) sheetRoot.close()
-                        else { oldPw.text = ""; sheetError.take(sheetRoot.backend, "The password was not changed.") }
-                    }, function () { sheetRoot.working = false; sheetError.lost() })
+            stackOnPhone: false
+            leftActions: [
+                LogosButton { objectName: "accountPasswordCancel"; enabled: !sheetRoot.working; text: "Cancel"; onClicked: sheetRoot.close() }
+            ]
+            rightActions: [
+                LogosButton {
+                    objectName: "changePasswordConfirm"
+                    text: "Change password"
+                    enabled: !sheetRoot.working && oldPw.text.length > 0 && newPw.text.length > 0 && newPw.text === repeatPw.text
+                    onClicked: {
+                        sheetRoot.working = true
+                        sheetRoot.tried = true
+                        sheetError.clear()
+                        logos.watch(sheetRoot.backend.changePassword(sheetRoot.address, oldPw.text, newPw.text), function (good) {
+                            sheetRoot.working = false
+                            if (good) sheetRoot.close()
+                            else { oldPw.text = ""; sheetError.take(sheetRoot.backend, "The password was not changed.") }
+                        }, function () { sheetRoot.working = false; sheetError.lost() })
+                    }
                 }
-            }
+            ]
         }
     }
 }
