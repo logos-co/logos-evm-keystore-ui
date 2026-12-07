@@ -381,6 +381,42 @@ private slots:
         QCOMPARE(respondsTo(QStringLiteral("d2")), 1);
     }
 
+    // Checks whose read of the manager fails say nothing about the requests waiting: two in a row
+    // don't answer one the manager still holds.
+    void failedChecksDontAnswerAWaitingRequest() {
+        manager().requests = { QStringLiteral("a1"), QStringLiteral("a2") };
+        start();
+        deliver(QStringLiteral("d1"), kOpen, openParams(QStringLiteral("a1")));
+        QTRY_VERIFY(shown().contains(QStringLiteral("a1")));
+        deliver(QStringLiteral("d2"), kOpen, openParams(QStringLiteral("a2")));
+        QTest::qWait(20);
+        const int reads = manager().count(QStringLiteral("access_requests"));
+        manager().failingReads = 2;
+        QTRY_COMPARE(manager().failingReads, 0);
+        QTest::qWait(150);
+        QCOMPARE(respondsTo(QStringLiteral("d2")), 0);
+        // Both failed, and the checks since read it held.
+        QVERIFY(manager().count(QStringLiteral("access_requests")) >= reads + 4);
+        QVERIFY(shown().contains(QStringLiteral("a1")));
+    }
+
+    // The same when the sheet closes: a failed read doesn't put off the next one waiting; it
+    // comes up if the manager acknowledges it.
+    void aFailedReadDoesntPutOffTheNext() {
+        manager().requests = { QStringLiteral("a1"), QStringLiteral("a2") };
+        start();
+        deliver(QStringLiteral("d1"), kOpen, openParams(QStringLiteral("a1")));
+        QTRY_VERIFY(shown().contains(QStringLiteral("a1")));
+        deliver(QStringLiteral("d2"), kOpen, openParams(QStringLiteral("a2")));
+        QTest::qWait(20);
+        manager().failingReads = 1;
+        m_backend->dismissAccess(QStringLiteral("a1"));
+        QCOMPARE(manager().failingReads, 0);
+        QVERIFY(shown().contains(QStringLiteral("a2")));
+        QTest::qWait(50);
+        QCOMPARE(respondsTo(QStringLiteral("d2")), 0);
+    }
+
     // P2b: once unloading, an event from the keystore or the manager reads nothing.
     void eventsAfterTheUnloadStartNothing() {
         start();

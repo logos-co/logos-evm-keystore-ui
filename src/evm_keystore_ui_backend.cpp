@@ -509,8 +509,10 @@ void EvmKeystoreUiBackend::showNextAccess()
     m_sheet = Sheet::Choosing;
     while (!m_access.empty()) {
         const QString next = QString::fromStdString(m_access.handles().front());
-        // Settled while it waited, and not heard of yet: put off, as far as this app knows.
-        if (!heldAccess(next)) {
+        // Settled while it waited, and not heard of yet: put off, as far as this app knows. A read
+        // the manager doesn't answer leaves it to the acknowledgement below.
+        const std::optional<QSet<QString>> held = heldAccessHandles();
+        if (held && !held->contains(next)) {
             answerAccess(next, false, QStringLiteral("cancelled"));
             continue;
         }
@@ -549,10 +551,15 @@ void EvmKeystoreUiBackend::checkWaitingAccess()
             waiting << QString::fromStdString(h);
     if (waiting.isEmpty())
         return;
-    const QSet<QString> held = heldAccessHandles();
+    // Unanswered, the manager says nothing about them: this check doesn't count.
+    const std::optional<QSet<QString>> held = heldAccessHandles();
+    if (!held) {
+        watchWaitingAccess();
+        return;
+    }
     QSet<QString> missing;
     for (const QString &h : waiting) {
-        if (held.contains(h))
+        if (held->contains(h))
             continue;
         if (!m_missingOnce.contains(h)) {
             missing.insert(h);
@@ -591,13 +598,16 @@ void EvmKeystoreUiBackend::accessSettled(const QString &handle, const QString &s
 
 bool EvmKeystoreUiBackend::heldAccess(const QString &handle)
 {
-    return heldAccessHandles().contains(handle);
+    const std::optional<QSet<QString>> held = heldAccessHandles();
+    return held && held->contains(handle);
 }
 
-QSet<QString> EvmKeystoreUiBackend::heldAccessHandles()
+std::optional<QSet<QString>> EvmKeystoreUiBackend::heldAccessHandles()
 {
-    QSet<QString> held;
     const QJsonObject q = parseObject(modules().signer_manager_module.access_requests());
+    if (!q.value(QStringLiteral("ok")).toBool())
+        return std::nullopt;
+    QSet<QString> held;
     for (const QJsonValue &r : q.value(QStringLiteral("requests")).toArray())
         held.insert(r.toObject().value(QStringLiteral("handle")).toString());
     return held;

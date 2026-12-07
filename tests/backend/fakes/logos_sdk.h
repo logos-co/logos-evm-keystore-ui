@@ -113,6 +113,8 @@ struct SignerManagerModule {
     QHash<QString, std::function<void()>> during;
     // approve_access refuses with this, when set.
     QString approveError;
+    // The next this many access_requests calls fail, as a call with no reply returns nothing.
+    int failingReads = 0;
     // Every call, as "method" or "method handle".
     QStringList calls;
     std::function<void(const QString &)> accessRequested;
@@ -132,6 +134,10 @@ struct SignerManagerModule {
     }
     QString access_requests(logos::CallError * = nullptr, Timeout = Timeout()) {
         calls << QStringLiteral("access_requests");
+        if (failingReads > 0) {
+            --failingReads;
+            return QString();
+        }
         QJsonArray listed;
         for (const QString &h : requests)
             listed.append(QJsonObject{ { QStringLiteral("handle"), h }, { QStringLiteral("kind"), QStringLiteral("open") } });

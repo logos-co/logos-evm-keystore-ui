@@ -7,6 +7,8 @@
 #include <QString>
 #include <QStringList>
 
+#include <optional>
+
 #include "access_deliveries.h"
 #include "intent_answer.h"
 #include "rep_evm_keystore_ui_source.h"
@@ -133,10 +135,11 @@ private:
     bool accessShowing() const;
     /// The manager settled `handle`, here or elsewhere: its asker hears how.
     void accessSettled(const QString &handle, const QString &state);
-    /// The manager holds `handle` among the requests this custodian decides.
+    /// The manager holds `handle` among the requests this custodian decides; false when it
+    /// doesn't answer.
     bool heldAccess(const QString &handle);
-    /// Every request the manager holds for this custodian.
-    QSet<QString> heldAccessHandles();
+    /// Every request the manager holds for this custodian; none when it doesn't answer.
+    std::optional<QSet<QString>> heldAccessHandles();
     /// Answer the delivery waiting on `handle`, once.
     void answerAccess(const QString &handle, bool ok, const QString &error);
     /// Answer `dispatch` (of `intent`): sent again while intents_module doesn't reply, up to
