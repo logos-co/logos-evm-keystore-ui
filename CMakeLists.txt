@@ -17,6 +17,8 @@ logos_module(
     SOURCES
         src/evm_keystore_ui_backend.h
         src/evm_keystore_ui_backend.cpp
+        src/access_deliveries.h
+        src/intent_answer.h
     INCLUDE_DIRS
         src
 )

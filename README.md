@@ -322,9 +322,61 @@ every button fail one screen later — and if `keystore.json` could not be read 
 *that* instead, because an unreadable config empties both roles rather than reverting to the
 defaults, and blaming the deployment for a torn file is a different bug to go looking for.
 
+## Intents
+
+The app provides `evm.accounts.manage`, a hand-off where arriving is the request, and
+`keystore.accounts.open`, an app's open request to the signer manager named by its `handle`. It
+asks for `wallets.unlock` when its wallets are locked.
+
+Intents go through its backend, `evm_keystore_ui_backend`, and `intents_module` only. The view
+makes no intent calls, and `doctests/assert_ui.py --grep-only` (CI) fails if `src/qml` uses
+Basecamp's QML intent path (`logos.request(`, `logos.respond(`, `onIntentRequested`).
+
+`deliver()` takes both intents. An open is answered when the person opens the wallet (`ok`); when
+they reject it, or put it off with **Not now** or by closing the sheet (`cancelled`, the refusal
+`intents_module` passes on); when another custodian settles it (`ok` if it opened, else
+`cancelled`); or when this app closes (`cancelled`). A handle the manager doesn't hold is a
+`bad_request`, and so is another ask for a request already asked for, until `intents_module` drops
+the first at its 10-minute backstop. One request is on screen at a time: one delivered meanwhile
+waits until the sheet closes, then comes up on a clean sheet. The sheet comes up from the request
+the backend has on screen, so a view that connects after the backend said so still shows it. From
+**Open**'s click until its call answers, the sheet takes no **Reject**, **Not now** or close: the
+backend decides then. An open's answer goes again while `intents_module` doesn't reply to it, up to
+three calls (`src/intent_answer.h`; a second copy of one that did arrive is refused, so a repeat is
+safe); the hand-off's goes once, and one not taken is logged. A refusal (`intents_module` no longer waits for it: answered, withdrawn by its asker, or past its
+backstop) is logged and not sent again. `intents_module` doesn't tell this app when an asker
+withdraws: the sheet stays up, and deciding it still settles the manager's request.
+
+When the app closes, an open that comes meanwhile, or one still being looked into when it began
+closing, is answered `cancelled` too, and a hand-off not answered yet `failed`. The unload waits
+until every delivery taken has its answer's reply, answers sent before and their retries included,
+and until an Unlock `intents_module` hasn't answered has its reply, withdrawn if it was taken; every
+call has its timeout. From then on nothing new starts: no read of the keystore or the manager, no
+request shown or decided, no Unlock asked. Once the unload is done (the last reply came, or there
+was nothing to wait for), a delivery is refused: the host may take the app down before an answer
+to it could go out.
+
+**Unlock** asks for `wallets.unlock` from the backend (`askUnlock()`) with this keystore's locked
+wallets, and the keystore is read again once the Signer app has met it, and once the ask ends with
+neither a yes nor a no (a timeout or a failure may cover an unlock); it never asks again by itself.
+A newer Unlock withdraws
+the ask still open, and so does closing the app; one open when `intents_module` restarts ends as
+failed, as the restart takes it (and the deliveries waiting here). The view gets each step in
+`unlockAskJson`. So
+this app needs a Signer app that answers `wallets.unlock` through its backend, and reaches only
+apps that ask for its intents from theirs.
+
 ## Testing
 
 ```bash
+nix run .#ui-tests                          # tests/*.mjs, in Basecamp's standalone mode, beside
+                                            # tests/fixtures/intent-probe, which asks for its intents
+                                            # and answers wallets.unlock
+nix build .#checks.aarch64-darwin.intent-provider   # the backend takes deliveries (your system)
+nix build .#checks.aarch64-darwin.access-deliveries # the open requests waiting, as a table
+nix build .#checks.aarch64-darwin.intent-answer     # an answer sent until intents_module has it
+nix build .#checks.aarch64-darwin.backend-tests     # tests/backend: the backend against a fake SDK,
+                                                    # what an unload waits for and answers
 python3 doctests/assert_ui.py --grep-only   # no app, no socket
 node doctests/tree_table.mjs                # the tree rules, as a table
 python3 doctests/assert_ui.py               # the rest, against an app on port 3768
@@ -332,8 +384,8 @@ python3 doctests/assert_ui.py               # the rest, against an app on port 3
 ```
 
 `doctests/evm-keystore-ui-e2e.test.yaml` runs the keys app in Basecamp's standalone mode beside
-the `keys_probe` fixture and its app, `keys_probe_ui`, which sends each of the fixture's requests
-to the keys app through Basecamp's `keystore.accounts.open` intent. The fixture asks to open any
+the `keys_probe` fixture and its app, `keys_probe_ui`, whose backend sends each of the fixture's
+requests to the keys app through `intents_module`'s `keystore.accounts.open` intent. The fixture asks to open any
 native segwit wallet on regtest before one exists, so the person adds one from the request,
 keeping its phrase, and opens it. The fixture then asks to sign two confirmed signatures with it
 without the password, which the person can only reject, and to open a mock device's wallet, which

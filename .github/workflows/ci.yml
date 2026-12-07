@@ -63,6 +63,11 @@ jobs:
       - name: Build plugin and package
         run: nix build -L .#lgx
 
+      # The backend itself, against a fake of the SDK it is generated for (tests/backend).
+      - name: Backend tests
+        if: runner.os == 'Linux'
+        run: nix build -L .#checks.x86_64-linux.backend-tests
+
   source-assertions:
     name: assert_ui.py --grep-only + tree table
     runs-on: ubuntu-latest

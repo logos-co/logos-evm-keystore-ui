@@ -36,32 +36,6 @@ Item {
         function onViewModuleReadyChanged(moduleName, isReady) {
             if (moduleName === "evm_keystore_ui") root.ready = isReady && root.backend !== null
         }
-        function onIntentRequested(requestId, intent, params, requesterName) {
-            root.serviceIntent(requestId, intent, params, requesterName)
-        }
-    }
-
-    // Somebody wants accounts managed, and the shell has already brought us forward —
-    // arriving IS the request, so answer now rather than waiting for the human to do
-    // something. `handoff: true` is what leaves them here instead of bouncing them back.
-    //
-    // Answered `ok` even when this build is not the custodian. The request was to reach
-    // the accounts surface and it did; whether accounts can be CHANGED from here is what
-    // the READ ONLY badge and its banner are for, and `ready` may still be false at the
-    // instant we are dispatched, so gating on it would refuse a request that succeeded.
-    function serviceIntent(requestId, intent, params, requesterName) {
-        if (intent === "keystore.accounts.open") {
-            // An app's open request, by the manager's handle. Answered when the
-            // person decides; a handle the manager does not hold is a bad request.
-            root.intentByHandle[params.handle] = requestId
-            logos.watch(root.backend.showAccess(params.handle), function (opened) {
-                if (opened) accessSheet.open()
-                else root.answerIntent(params.handle, false, "bad_request")
-            })
-            return
-        }
-        if (intent !== "evm.accounts.manage") return
-        logos.respond(requestId, true, ({}), "")
     }
 
     // ── one error, one place ───────────────────────────────────────────────────────
@@ -83,15 +57,9 @@ Item {
     Connections {
         target: root.ready ? root.backend : null
         function onLastErrorChanged() { if (root.backend.lastError === "") root.errorSeen = "" }
-    }
-
-    // Intents being serviced, keyed by the manager's handle each one named.
-    property var intentByHandle: ({})
-    function answerIntent(handle, ok, error) {
-        var id = root.intentByHandle[handle]
-        if (id === undefined) return
-        delete root.intentByHandle[handle]
-        logos.respond(id, ok, ({}), error)
+        // An app's open request, delivered through intents_module and now on screen. The backend
+        // answers it as the person decides, and brings the next one up once the sheet closes.
+        function onAccessRequested(handle) { accessSheet.open() }
     }
 
     function j(t, fb) { try { return JSON.parse(t && t.length ? t : fb) } catch (e) { return JSON.parse(fb) } }
@@ -119,6 +87,10 @@ Item {
     readonly property bool managerCustodian: ready && backend.isManagerCustodian
     readonly property var access: ready ? j(backend.accessJson, "[]") : []
     readonly property var accessShown: ready ? j(backend.accessShownJson, "{}") : ({})
+    // The sheet also comes up from the request the backend has on screen, not only from its
+    // accessRequested: a view that connects after that signal went out gets the state, never the
+    // signal, and the backend would wait for good for a sheet nobody shows.
+    onAccessShownChanged: if (root.accessShown.handle && !accessSheet.visible) accessSheet.open()
     readonly property var openWallets: ready ? j(backend.openJson, "[]") : []
     readonly property var deviceAccounts: ready ? j(backend.deviceAccountsJson, "[]") : []
     readonly property var deviceWallets: ready ? j(backend.deviceWalletsJson, "[]") : []
@@ -669,16 +641,17 @@ Item {
             shown: root.lockedWallets > 0
             visible: shown
             title: root.lockedWallets === 1 ? "1 wallet is locked" : root.lockedWallets + " wallets are locked"
-            message: root.lockedWallets === 1 ? "Unlock it to see its accounts." : "Unlock them to see their accounts."
+            // Unlock brings the Signer app up; this says where it happens, also if it doesn't come.
+            message: root.lockedWallets === 1 ? "Unlock it in the Signer app to see its accounts."
+                                              : "Unlock them in the Signer app to see their accounts."
             actions: [
                 LogosButton {
                     objectName: "lockedUnlockButton"
                     variant: LogosButton.Variant.Primary
                     text: "Unlock"
-                    // This keystore's wallets only: the Signer app takes them one after another.
-                    onClicked: logos.request("wallets.unlock", ({ seeds: root.j(root.backend.lockedSeedsJson, "[]"), signer: "keystore_module" }), function (res) {
-                        if (res.ok) root.backend.refresh()
-                    })
+                    // This keystore's wallets only: the backend asks the Signer app for them, which
+                    // takes them one after another, and reads the keystore again once it has.
+                    onClicked: root.backend.askUnlock()
                 }
             ]
         }
@@ -978,8 +951,6 @@ Item {
         backend: root.backend
         shown: root.accessShown
         wallets: root.openChoices
-        onDecided: function (handle, approved) { root.answerIntent(handle, approved, approved ? "" : "rejected") }
-        onDeferred: function (handle) { root.answerIntent(handle, false, "cancelled") }
         onAddWallet: function (family, chain) {
             accountFlow.mode = "request"
             accountFlow.requestHandle = accessSheet.shown.handle
