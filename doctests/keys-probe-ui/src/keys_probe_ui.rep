@@ -1,0 +1,12 @@
+// keys_probe_ui's backend: sends keys_probe's requests on to the keys app through intents_module,
+// and says how each ended. The view only shows them: a view whose app has a backend module has no
+// core access, so it can't read keys_probe itself.
+class KeysProbeUi
+{
+    // keys_probe asks to open a wallet the person creates.
+    SLOT(void askNewWallet())
+    // The signer manager's handle of the request keys_probe made last; "" until it asks.
+    PROP(QString asked="" READONLY)
+    // The newest ask: "", then "asking", "waiting", "ok", or intents_module's error code.
+    PROP(QString answer="" READONLY)
+}

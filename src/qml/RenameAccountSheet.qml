@@ -18,12 +18,14 @@ LogosDialog {
     property var entry: null
     property bool askPassword: false
     property bool working: false
+    // From an action's click until its call answers: no Escape, press outside, drag down, Cancel
+    // or Close, so the answer lands on the sheet that asked, and a second click takes nothing.
+    closePolicy: working ? Popup.NoAutoClose : (Popup.CloseOnEscape | Popup.CloseOnPressOutside)
     property bool tried: false
 
     readonly property bool bitcoin: !!sheetRoot.entry && sheetRoot.entry.family !== "evm"
 
-    anchors.centerIn: parent
-    width: Math.min(parent.width - 40, 520)
+    preferredWidth: 520
 
     onOpened: {
         nameField.text = sheetRoot.entry ? (sheetRoot.entry.label || "") : ""
@@ -53,7 +55,7 @@ LogosDialog {
         }, function () { sheetRoot.working = false; sheetError.lost() })
     }
 
-    contentItem: ColumnLayout {
+    body: ColumnLayout {
         spacing: Theme.spacing.small
 
         LogosText {
@@ -97,17 +99,21 @@ LogosDialog {
             placeholderText: "That account's password"
         }
         SheetError { id: sheetError; objectName: "renameAccountError" }
-        RowLayout {
+        LogosButtonRow {
             Layout.fillWidth: true
-            LogosButton { objectName: "renameAccountCancel"; text: "Cancel"; onClicked: sheetRoot.close() }
-            Item { Layout.fillWidth: true }
-            LogosButton {
-                objectName: "saveAccountName"
-                text: "Save"
-                enabled: !sheetRoot.working && sheetRoot.entry !== null
-                         && (!sheetRoot.askPassword || nameField.text.trim().length === 0 || password.text.length > 0)
-                onClicked: sheetRoot.save()
-            }
+            stackOnPhone: false
+            leftActions: [
+                LogosButton { objectName: "renameAccountCancel"; enabled: !sheetRoot.working; text: "Cancel"; onClicked: sheetRoot.close() }
+            ]
+            rightActions: [
+                LogosButton {
+                    objectName: "saveAccountName"
+                    text: "Save"
+                    enabled: !sheetRoot.working && sheetRoot.entry !== null
+                             && (!sheetRoot.askPassword || nameField.text.trim().length === 0 || password.text.length > 0)
+                    onClicked: sheetRoot.save()
+                }
+            ]
         }
     }
 }

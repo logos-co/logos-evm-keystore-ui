@@ -13,6 +13,10 @@ LogosDialog {
     title: "Bitcoin account"
 
     property var backend: null
+    property bool working: false
+    // From an action's click until its call answers: no Escape, press outside, drag down, Cancel
+    // or Close, so the answer lands on the sheet that asked, and a second click takes nothing.
+    closePolicy: working ? Popup.NoAutoClose : (Popup.CloseOnEscape | Popup.CloseOnPressOutside)
     property var view: null
     property var group: null
     // The row's title as the list shows it; never the bare group id.
@@ -22,13 +26,12 @@ LogosDialog {
 
     readonly property string name: rowTitle || ((view && group) ? (view.walletNameOf(group.id) || group.id) : "")
 
-    onOpened: { external = ""; internal = ""; sheetError.clear() }
+    onOpened: { working = false; external = ""; internal = ""; sheetError.clear() }
     onClosed: { external = ""; internal = ""; sheetError.clear() }
 
-    anchors.centerIn: parent
-    width: Math.min(parent.width - 40, 640)
+    preferredWidth: 640
 
-    contentItem: ColumnLayout {
+    body: ColumnLayout {
         spacing: Theme.spacing.small
 
         LogosText {
@@ -66,18 +69,20 @@ LogosDialog {
         }
         LogosButton {
             objectName: "btcShowDescriptor"
+            enabled: !sheetRoot.working
             visible: sheetRoot.external.length === 0
             text: "Show descriptor"
             onClicked: {
                 sheetError.clear()
-                logos.watch(sheetRoot.backend.walletDescriptors(sheetRoot.group.id), function (json) {
+                sheetRoot.working = true
+                logos.watch(sheetRoot.backend.walletDescriptors(sheetRoot.group.id), function (json) { sheetRoot.working = false;
                     try {
                         const d = JSON.parse(json || "{}")
                         sheetRoot.external = d.external || ""
                         sheetRoot.internal = d.internal || ""
                     } catch (e) {}
                     if (sheetRoot.external.length === 0) sheetError.take(sheetRoot.backend, "Could not read the descriptor.")
-                }, function () { sheetError.lost() })
+                }, function () { sheetRoot.working = false; sheetError.lost() })
             }
         }
         LogosText {
@@ -100,10 +105,12 @@ LogosDialog {
         }
 
         SheetError { id: sheetError; objectName: "btcWalletError" }
-        RowLayout {
+        LogosButtonRow {
             Layout.fillWidth: true
-            Item { Layout.fillWidth: true }
-            LogosButton { objectName: "btcWalletClose"; text: "Close"; onClicked: sheetRoot.close() }
+            stackOnPhone: false
+            rightActions: [
+                LogosButton { objectName: "btcWalletClose"; enabled: !sheetRoot.working; text: "Close"; onClicked: sheetRoot.close() }
+            ]
         }
     }
 }

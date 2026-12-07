@@ -17,6 +17,10 @@ LogosDialog {
     title: "Add an account"
 
     property var backend: null
+    property bool working: false
+    // From an action's click until its call answers: no Escape, press outside, drag down, Cancel
+    // or Close, so the answer lands on the sheet that asked, and a second click takes nothing.
+    closePolicy: working ? Popup.NoAutoClose : (Popup.CloseOnEscape | Popup.CloseOnPressOutside)
     property var view: null
     property var group: null
     property bool advanced: false
@@ -36,10 +40,10 @@ LogosDialog {
     readonly property bool accountMismatch: group !== null && acct >= 0 && acct !== accountOf(group)
     readonly property bool derivable: group !== null && group.derivable === true
 
-    anchors.centerIn: parent
-    width: Math.min(parent.width - 40, 620)
+    preferredWidth: 620
 
     onOpened: {
+        working = false
         sheetError.clear()
         advanced = false
         previewRows = []
@@ -57,7 +61,7 @@ LogosDialog {
     }
     onGroupChanged: followWallet()
 
-    contentItem: ColumnLayout {
+    body: ColumnLayout {
         spacing: Theme.spacing.small
 
         LogosText {
@@ -115,12 +119,13 @@ LogosDialog {
             objectName: "deriveNextConfirm"
             visible: sheetRoot.derivable
             text: "Add account"
-            enabled: sheetRoot.derivable && walletPw.text.length > 0 && accountPw.text.length > 0
+            enabled: !sheetRoot.working && sheetRoot.derivable && walletPw.text.length > 0 && accountPw.text.length > 0
             onClicked: {
                 sheetError.clear()
+                sheetRoot.working = true
                 logos.watch(sheetRoot.backend.deriveNextAccount(sheetRoot.group.id, walletPw.text, accountPw.text),
-                    function (good) { if (good) sheetRoot.close(); else sheetError.take(sheetRoot.backend, "The account was not added.") },
-                    function () { sheetError.lost() })
+                    function (good) { sheetRoot.working = false; if (good) sheetRoot.close(); else sheetError.take(sheetRoot.backend, "The account was not added.") },
+                    function () { sheetRoot.working = false; sheetError.lost() })
             }
         }
 
@@ -144,30 +149,32 @@ LogosDialog {
             text: "Choose a path"
             color: Theme.palette.textSecondary
         }
-        RowLayout {
+        // The path's fixed parts and its three fields, on a second line where the sheet is narrow.
+        Flow {
+            Layout.fillWidth: true
             visible: sheetRoot.advanced && sheetRoot.derivable
             spacing: Theme.spacing.tiny
-            LogosText { text: "m / 44' / 60' /"; color: Theme.palette.textSecondary }
+            LogosText { text: "m / 44' / 60' /"; color: Theme.palette.textSecondary; height: acctField.height; verticalAlignment: Text.AlignVCenter }
             LogosTextField {
                 id: acctField
                 objectName: "bip44AccountField"
-                Layout.preferredWidth: 70
+                width: 70
                 text: "0"
                 validator: IntValidator { bottom: 0; top: 2147483647 }
             }
-            LogosText { text: "' /"; color: Theme.palette.textSecondary }
+            LogosText { text: "' /"; color: Theme.palette.textSecondary; height: acctField.height; verticalAlignment: Text.AlignVCenter }
             LogosTextField {
                 id: changeField
                 objectName: "changeField"
-                Layout.preferredWidth: 50
+                width: 50
                 text: "0"
                 validator: IntValidator { bottom: 0; top: 1 }
             }
-            LogosText { text: "/"; color: Theme.palette.textSecondary }
+            LogosText { text: "/"; color: Theme.palette.textSecondary; height: acctField.height; verticalAlignment: Text.AlignVCenter }
             LogosTextField {
                 id: indexField
                 objectName: "indexField"
-                Layout.preferredWidth: 90
+                width: 90
                 validator: IntValidator { bottom: 0; top: 2147483647 }
             }
         }
@@ -192,35 +199,41 @@ LogosDialog {
                     + sheetRoot.acct + "' — import the phrase again for that one."
                   : ""
         }
-        RowLayout {
+        LogosButtonRow {
+            Layout.fillWidth: true
             visible: sheetRoot.advanced && sheetRoot.derivable
-            spacing: Theme.spacing.tiny
-            LogosButton {
-                objectName: "previewButton"
-                text: "Preview"
-                enabled: sheetRoot.pathValid && !sheetRoot.accountMismatch && walletPw.text.length > 0
-                onClicked: {
-                    sheetError.clear()
-                    logos.watch(sheetRoot.backend.previewAddresses(sheetRoot.group.id, walletPw.text, sheetRoot.chg, sheetRoot.idx, 10),
-                        function (json) {
-                            sheetRoot.previewRows = sheetRoot.rows(json)
-                            if (!json) sheetError.take(sheetRoot.backend, "Could not preview the addresses.")
-                        }, function () { sheetError.lost() })
+            stackOnPhone: false
+            alignment: Qt.AlignLeft
+            leftActions: [
+                LogosButton {
+                    objectName: "previewButton"
+                    text: "Preview"
+                    enabled: !sheetRoot.working && sheetRoot.pathValid && !sheetRoot.accountMismatch && walletPw.text.length > 0
+                    onClicked: {
+                        sheetError.clear()
+                        sheetRoot.working = true
+                        logos.watch(sheetRoot.backend.previewAddresses(sheetRoot.group.id, walletPw.text, sheetRoot.chg, sheetRoot.idx, 10),
+                            function (json) { sheetRoot.working = false;
+                                sheetRoot.previewRows = sheetRoot.rows(json)
+                                if (!json) sheetError.take(sheetRoot.backend, "Could not preview the addresses.")
+                            }, function () { sheetRoot.working = false; sheetError.lost() })
+                    }
+                },
+                LogosButton {
+                    objectName: "deriveAtConfirm"
+                    text: "Add the account at this path"
+                    enabled: !sheetRoot.working && sheetRoot.pathValid && !sheetRoot.accountMismatch
+                             && walletPw.text.length > 0 && accountPw.text.length > 0
+                    onClicked: {
+                        sheetError.clear()
+                        sheetRoot.working = true
+                        logos.watch(sheetRoot.backend.deriveAccountAt(sheetRoot.group.id, walletPw.text, accountPw.text,
+                                                                  sheetRoot.acct, sheetRoot.chg, sheetRoot.idx),
+                            function (good) { sheetRoot.working = false; if (good) sheetRoot.close(); else sheetError.take(sheetRoot.backend, "The account was not added.") },
+                            function () { sheetRoot.working = false; sheetError.lost() })
+                    }
                 }
-            }
-            LogosButton {
-                objectName: "deriveAtConfirm"
-                text: "Add the account at this path"
-                enabled: sheetRoot.pathValid && !sheetRoot.accountMismatch
-                         && walletPw.text.length > 0 && accountPw.text.length > 0
-                onClicked: {
-                    sheetError.clear()
-                    logos.watch(sheetRoot.backend.deriveAccountAt(sheetRoot.group.id, walletPw.text, accountPw.text,
-                                                              sheetRoot.acct, sheetRoot.chg, sheetRoot.idx),
-                        function (good) { if (good) sheetRoot.close(); else sheetError.take(sheetRoot.backend, "The account was not added.") },
-                        function () { sheetError.lost() })
-                }
-            }
+            ]
         }
         LogosListView {
             objectName: "previewList"
@@ -247,6 +260,6 @@ LogosDialog {
         }
 
         SheetError { id: sheetError; objectName: "addAccountError" }
-        LogosButton { objectName: "addAccountClose"; text: "Close"; onClicked: sheetRoot.close() }
+        LogosButton { objectName: "addAccountClose"; enabled: !sheetRoot.working; text: "Close"; onClicked: sheetRoot.close() }
     }
 }

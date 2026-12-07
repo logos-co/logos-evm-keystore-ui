@@ -279,7 +279,7 @@ for fragment in [
     "only backup is a vault file you export and keep yourself",
     "it does not need the",
     "cannot add accounts, but it opens the whole account file",
-    "not the keystore's configured custodian",
+    "Accounts can't be changed here: the keystore",
     "starts or ends with a space, which counts as part of it",
 ]:
     check(f"still said: {fragment[:44]}…", fragment in ALL, True)
@@ -410,7 +410,7 @@ check("and it says so where the claim would have been",
 check("the notice explains no state the keystore can no longer be in",
       "configError" in view or "keystore.json" in view, False)
 check("and it names the modules that do hold the role, read from the keystore",
-      "root.identity.custodians" in block(view, 'objectName: "notCustodianNotice"', 12), True)
+      "root.identity.custodians" in block(view, 'objectName: "notCustodianNotice"', 14), True)
 
 print("0k) a row states its whole path, so none abbreviates one and none is ragged")
 # The ordinal column and its hover are gone: grouped under its recovery source, each row says
@@ -622,7 +622,8 @@ check("Change password… is the wallet's, not an account's",
       and "changeWalletPassword(QString seed, QString passwordsJson, QString newPassword)" in rep, True)
 check("Add accounts…, Rename…, Change password… and Remove wallet… sit together beside the wallet's name",
       "actions: root.walletActions(seedBranch.bundle)" in code(view)
-      and "leftActions:" not in code(view) and "rightActions:" not in code(view), True)
+      and "leftActions:" not in block(code(view), "Accounts.WalletCard {", 40)
+      and "rightActions:" not in block(code(view), "Accounts.WalletCard {", 40), True)
 check("each password the keystore left is asked once, then the call again",
       "sheetRoot.tried.concat(" in code(text("WalletPasswordSheet.qml")), True)
 check("Add accounts takes the wallet's password, checked before anything is written",
@@ -693,6 +694,13 @@ try:
     check("the tree table passes", r.returncode, 0)
 except FileNotFoundError:
     print("  SKIP  node not found — run `node doctests/tree_table.mjs` where it is")
+
+print("0u) intents go through the backend and intents_module: the view makes no intent calls")
+qml_path = [f"{f.relative_to(SRC.parent)}:{n}"
+            for f in sorted([*QML.rglob("*.qml"), *QML.rglob("*.js")])
+            for n, line in enumerate(f.read_text().splitlines(), 1)
+            if re.search(r"logos\.(request|respond)\s*\(|onIntentRequested", line)]
+check("no logos.request(, logos.respond( or onIntentRequested in src/qml", qml_path, [])
 
 if "--grep-only" in sys.argv:
     print("\n" + (f"{len(FAIL)} FAILED: {FAIL}" if FAIL else "all passed"))

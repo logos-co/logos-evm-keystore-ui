@@ -12,17 +12,20 @@ LogosDialog {
     title: "Kept recovery phrase"
 
     property var backend: null
+    property bool working: false
+    // From an action's click until its call answers: no Escape, press outside, drag down, Cancel
+    // or Close, so the answer lands on the sheet that asked, and a second click takes nothing.
+    closePolicy: working ? Popup.NoAutoClose : (Popup.CloseOnEscape | Popup.CloseOnPressOutside)
     // `{ id, groups, staged }`.
     property var kept: null
     property string words: ""
 
-    onOpened: { words = ""; pw.text = ""; sheetError.clear() }
+    onOpened: { working = false; words = ""; pw.text = ""; sheetError.clear() }
     onClosed: { words = ""; pw.text = ""; sheetError.clear() }
 
-    anchors.centerIn: parent
-    width: Math.min(parent.width - 40, 560)
+    preferredWidth: 560
 
-    contentItem: ColumnLayout {
+    body: ColumnLayout {
         spacing: Theme.spacing.small
 
         LogosText {
@@ -76,35 +79,42 @@ LogosDialog {
         }
 
         SheetError { id: sheetError; objectName: "phraseError" }
-        RowLayout {
+        LogosButtonRow {
             Layout.fillWidth: true
-            LogosButton {
-                objectName: "phraseForgetButton"
-                text: "Forget phrase"
-                onClicked: {
-                    sheetError.clear()
-                    logos.watch(sheetRoot.backend.forgetPhrase(sheetRoot.kept.id),
-                                function (good) { if (good) sheetRoot.close(); else sheetError.take(sheetRoot.backend, "The phrase is still kept.") },
-                                function () { sheetError.lost() })
+            stackOnPhone: false
+            leftActions: [
+                LogosButton {
+                    objectName: "phraseForgetButton"
+                    enabled: !sheetRoot.working
+                    text: "Forget phrase"
+                    onClicked: {
+                        sheetError.clear()
+                        sheetRoot.working = true
+                        logos.watch(sheetRoot.backend.forgetPhrase(sheetRoot.kept.id),
+                                    function (good) { sheetRoot.working = false; if (good) sheetRoot.close(); else sheetError.take(sheetRoot.backend, "The phrase is still kept.") },
+                                    function () { sheetRoot.working = false; sheetError.lost() })
+                    }
                 }
-            }
-            Item { Layout.fillWidth: true }
-            LogosButton { objectName: "phraseCloseButton"; text: "Close"; onClicked: sheetRoot.close() }
-            LogosButton {
-                objectName: "phraseShowButton"
-                visible: sheetRoot.words.length === 0
-                enabled: pw.text.length > 0
-                text: "Show"
-                onClicked: {
-                    sheetError.clear()
-                    logos.watch(sheetRoot.backend.showPhrase(sheetRoot.kept.id, pw.text),
-                                function (w) {
-                                    sheetRoot.words = w || ""
-                                    if (!w) sheetError.take(sheetRoot.backend, "The phrase was not shown.")
-                                }, function () { sheetError.lost() })
-                    pw.text = ""
+            ]
+            rightActions: [
+                LogosButton { objectName: "phraseCloseButton"; enabled: !sheetRoot.working; text: "Close"; onClicked: sheetRoot.close() },
+                LogosButton {
+                    objectName: "phraseShowButton"
+                    visible: sheetRoot.words.length === 0
+                    enabled: !sheetRoot.working && pw.text.length > 0
+                    text: "Show"
+                    onClicked: {
+                        sheetError.clear()
+                        sheetRoot.working = true
+                        logos.watch(sheetRoot.backend.showPhrase(sheetRoot.kept.id, pw.text),
+                                    function (w) { sheetRoot.working = false;
+                                        sheetRoot.words = w || ""
+                                        if (!w) sheetError.take(sheetRoot.backend, "The phrase was not shown.")
+                                    }, function () { sheetRoot.working = false; sheetError.lost() })
+                        pw.text = ""
+                    }
                 }
-            }
+            ]
         }
     }
 }

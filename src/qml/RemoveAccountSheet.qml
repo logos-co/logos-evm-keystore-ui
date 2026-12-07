@@ -17,6 +17,9 @@ LogosWarningDialog {
     property var view: null
     property var entry: null
     property bool working: false
+    // From an action's click until its call answers: no Escape, press outside, drag down, Cancel
+    // or Close, so the answer lands on the sheet that asked, and a second click takes nothing.
+    closePolicy: working ? Popup.NoAutoClose : (Popup.CloseOnEscape | Popup.CloseOnPressOutside)
     property bool tried: false
 
     readonly property bool bitcoin: !!sheetRoot.entry && sheetRoot.entry.family !== "evm"
@@ -24,13 +27,12 @@ LogosWarningDialog {
     readonly property bool fromPhrase: sheetRoot.bitcoin
         || (!!sheetRoot.entry && !!sheetRoot.view && (sheetRoot.view.provFor(sheetRoot.entry.address) || {}).origin === "derived")
 
-    anchors.centerIn: parent
-    width: Math.min(parent.width - 40, 560)
+    preferredWidth: 560
 
     onOpened: { password.text = ""; ack.checked = false; sheetRoot.working = false; sheetRoot.tried = false; sheetError.clear() }
     onClosed: { password.text = ""; ack.checked = false; sheetError.clear() }
 
-    contentItem: ColumnLayout {
+    body: ColumnLayout {
         spacing: Theme.spacing.small
 
         LogosText {
@@ -80,31 +82,38 @@ LogosWarningDialog {
         LogosCheckbox {
             id: ack
             objectName: "removeAccountAck"
+            Layout.fillWidth: true
+            // Ends where its label does: the rest of its line is no tap on it.
+            Layout.maximumWidth: Math.ceil(implicitWidth)
             text: "I want this account removed"
         }
         SheetError { id: sheetError; objectName: "removeAccountError" }
-        RowLayout {
+        LogosButtonRow {
             Layout.fillWidth: true
-            LogosButton { objectName: "removeAccountCancel"; text: "Cancel"; onClicked: sheetRoot.close() }
-            Item { Layout.fillWidth: true }
-            LogosButton {
-                objectName: "removeAccountConfirm"
-                text: "Remove"
-                enabled: !sheetRoot.working && sheetRoot.entry !== null && ack.checked && password.text.length > 0
-                onClicked: {
-                    sheetRoot.working = true
-                    sheetRoot.tried = true
-                    sheetError.clear()
-                    var call = sheetRoot.bitcoin ? sheetRoot.backend.deleteBitcoinAccount(sheetRoot.entry.group, password.text)
-                                             : sheetRoot.backend.deleteAccount(sheetRoot.entry.address, password.text)
-                    logos.watch(call, function (good) {
-                        sheetRoot.working = false
-                        password.text = ""
-                        if (good) sheetRoot.close()
-                        else sheetError.take(sheetRoot.backend, "Nothing was removed.")
-                    }, function () { sheetRoot.working = false; sheetError.lost() })
+            stackOnPhone: false
+            leftActions: [
+                LogosButton { objectName: "removeAccountCancel"; enabled: !sheetRoot.working; text: "Cancel"; onClicked: sheetRoot.close() }
+            ]
+            rightActions: [
+                LogosButton {
+                    objectName: "removeAccountConfirm"
+                    text: "Remove"
+                    enabled: !sheetRoot.working && sheetRoot.entry !== null && ack.checked && password.text.length > 0
+                    onClicked: {
+                        sheetRoot.working = true
+                        sheetRoot.tried = true
+                        sheetError.clear()
+                        var call = sheetRoot.bitcoin ? sheetRoot.backend.deleteBitcoinAccount(sheetRoot.entry.group, password.text)
+                                                 : sheetRoot.backend.deleteAccount(sheetRoot.entry.address, password.text)
+                        logos.watch(call, function (good) {
+                            sheetRoot.working = false
+                            password.text = ""
+                            if (good) sheetRoot.close()
+                            else sheetError.take(sheetRoot.backend, "Nothing was removed.")
+                        }, function () { sheetRoot.working = false; sheetError.lost() })
+                    }
                 }
-            }
+            ]
         }
     }
 }
