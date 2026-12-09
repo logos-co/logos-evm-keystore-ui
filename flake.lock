@@ -52,11 +52,11 @@
         "logos-signer-interface": "logos-signer-interface"
       },
       "locked": {
-        "lastModified": 1793973778,
-        "narHash": "sha256-Hkk6qPj68tkYO+BI2Rd7GyYNeRWQc1kBlXtj7rx0IDo=",
+        "lastModified": 1796847691,
+        "narHash": "sha256-LHbBjBN2XzVfeKW84r07dCaNJcdViwITO8vb/pmrSJk=",
         "owner": "logos-co",
         "repo": "logos-evm-keystore-module",
-        "rev": "9d9a43204699a31f6b3122398efe7091cc710e35",
+        "rev": "9b924019f751a92ef844d7b08ccf2695e3a7e93b",
         "type": "github"
       },
       "original": {
@@ -1447,23 +1447,6 @@
         "type": "github"
       }
     },
-    "logos-signer-interface_5": {
-      "flake": false,
-      "locked": {
-        "lastModified": 1793876970,
-        "narHash": "sha256-Z4uNSVJamahwU10rtpk3UfxriwEt/obcLb3iW+Wxeyg=",
-        "owner": "logos-co",
-        "repo": "logos-signer-interface",
-        "rev": "e822d0f6820eb95a18de5a540b47948c1eb7fc40",
-        "type": "github"
-      },
-      "original": {
-        "owner": "logos-co",
-        "repo": "logos-signer-interface",
-        "rev": "e822d0f6820eb95a18de5a540b47948c1eb7fc40",
-        "type": "github"
-      }
-    },
     "logos-test-framework": {
       "inputs": {
         "logos-cpp-sdk": [
@@ -2283,51 +2266,6 @@
         "type": "github"
       }
     },
-    "qr_scanner_module": {
-      "inputs": {
-        "logos-module-builder": [
-          "signer_manager_module",
-          "qr_signer_module",
-          "logos-module-builder"
-        ]
-      },
-      "locked": {
-        "lastModified": 1793890843,
-        "narHash": "sha256-iVnz8Bq0hek0JP201+qKM7nm1lfb4lDg6n4jv0ipME8=",
-        "owner": "logos-co",
-        "repo": "logos-qr-scanner-module",
-        "rev": "e08be523d1701c06a704440d5f16e0b5c7559fcd",
-        "type": "github"
-      },
-      "original": {
-        "owner": "logos-co",
-        "repo": "logos-qr-scanner-module",
-        "type": "github"
-      }
-    },
-    "qr_signer_module": {
-      "inputs": {
-        "logos-module-builder": [
-          "signer_manager_module",
-          "logos-module-builder"
-        ],
-        "logos-signer-interface": "logos-signer-interface_5",
-        "qr_scanner_module": "qr_scanner_module"
-      },
-      "locked": {
-        "lastModified": 1793893079,
-        "narHash": "sha256-do2PMYDdCRdbizeqS78Z0KJDyzoWvN6xc1uLDIU/xA4=",
-        "owner": "logos-co",
-        "repo": "logos-qr-signer-module",
-        "rev": "84c50251397ce8fd122dbb2e6bba9d975fe142fa",
-        "type": "github"
-      },
-      "original": {
-        "owner": "logos-co",
-        "repo": "logos-qr-signer-module",
-        "type": "github"
-      }
-    },
     "root": {
       "inputs": {
         "keystore_module": "keystore_module",
@@ -2367,15 +2305,14 @@
         "logos-module-builder": [
           "logos-module-builder"
         ],
-        "logos-signer-interface": "logos-signer-interface_4",
-        "qr_signer_module": "qr_signer_module"
+        "logos-signer-interface": "logos-signer-interface_4"
       },
       "locked": {
-        "lastModified": 1793895076,
-        "narHash": "sha256-qDRty6mZKQBt5r5G5JLuhZKnkpAF+Q5odtHdMKVvwjk=",
+        "lastModified": 1796847752,
+        "narHash": "sha256-TZraXCt12ec2SpqY8zbj11JXL173VHeAfOBhINu2Xsg=",
         "owner": "logos-co",
         "repo": "logos-signer-manager-module",
-        "rev": "bd5c84d21ced71246c4bf44d137aa1c597496fb0",
+        "rev": "8ed1bd953ef41e16d28b247d8c9e673267d79412",
         "type": "github"
       },
       "original": {

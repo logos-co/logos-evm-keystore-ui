@@ -5,17 +5,17 @@
     logos-module-builder.url = "github:logos-co/logos-module-builder";
     # Pinned to the commits that made the keystore a signer and added the manager.
     keystore_module = {
-      url = "github:logos-co/logos-evm-keystore-module/e83a899a1718ed52e3173dc85d06b15b9c68f41a";
+      url = "github:logos-co/logos-evm-keystore-module/9b924019f751a92ef844d7b08ccf2695e3a7e93b";
       inputs.logos-module-builder.follows = "logos-module-builder";
     };
     signer_manager_module = {
-      url = "github:logos-co/logos-signer-manager-module/bd5c84d21ced71246c4bf44d137aa1c597496fb0";
+      url = "github:logos-co/logos-signer-manager-module/8ed1bd953ef41e16d28b247d8c9e673267d79412";
       inputs.logos-module-builder.follows = "logos-module-builder";
       inputs.keystore_module.follows = "keystore_module";
     };
     # A signer that behaves like a device, so its accounts show beside the keystore's.
     mock_device_signer = {
-      url = "github:logos-co/logos-signer-manager-module/bd5c84d21ced71246c4bf44d137aa1c597496fb0?dir=doctests/mock-device";
+      url = "github:logos-co/logos-signer-manager-module/8ed1bd953ef41e16d28b247d8c9e673267d79412?dir=doctests/mock-device";
       inputs.logos-module-builder.follows = "logos-module-builder";
     };
   };
